@@ -1,8 +1,16 @@
+import { withWorkflow } from "workflow/next";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Preserve the request origin for Clerk rewrites on IPv4 loopback.
   skipProxyUrlNormalize: true,
+  serverExternalPackages: [
+    "@google/adk",
+    "@google/genai",
+    "gnani-adk",
+    "pg",
+    "grammy",
+  ],
   experimental: {
     agentFeedback: true,
   },
@@ -18,4 +26,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withWorkflow(nextConfig);

@@ -1,0 +1,15 @@
+# Deployment checklist
+
+1. Use Node.js 24 and npm. Review [environment configuration](ENVIRONMENT.md) and run [all checks](TESTING.md). Use an approved isolated development database for staging. Keep production data out of previews.
+2. Confirm direct and pooled database URLs point to the intended branch. Review both migration files. Run `npm run db:migrate` once from a trusted environment. The new migration enables PostGIS and pgvector and adds operational tables, indexes and two official sources. Do not use schema push or reset. Check the extensions first on the intended Neon PostgreSQL version.
+3. The repository is linked to the existing Vercel project `aashray-ai`. Configure the relevant deployment environment in [Vercel](https://vercel.com/dashboard). Keep sensitive keys server-only and set the browser keys before building. Supply the private Blob token and a new `CRON_SECRET`. Never upload the local relay token or copy a local OIDC token.
+4. Keep the Next.js framework preset and `npm run build`. [Workflow](https://workflow.dev/docs/getting-started/next) is enabled by `withWorkflow`. Internal `/.well-known/workflow/` paths must reach Next without Clerk redirection. Local development uses the SDK local world. Vercel supplies the hosted runtime. No separate worker or invented API secret is required.
+5. When authorized, deploy a preview to the approved environment. Check liveness, Clerk redirects, webhook signatures, role separation, Workflow logs, storage access and resource directory. Register the Telegram webhook only for an authorized bot. Rebuild after public environment changes.
+6. The linked main branch may deploy on push. Only promote after approval and live acceptance. Configure the production Clerk domain, social connections and production webhook separately. Treat the existing development Clerk instance as development only.
+7. `vercel.json` requests daily reconciliation at 01:15 UTC. Authenticated Vercel Cron calls `GET /api/maintenance` with the bearer secret. Verify the schedule, maintenance logs and recovery latency. Use **Recover pending jobs** for immediate reconciliation and knowledge indexing. Normal requests also pump pending jobs. Daily recovery alone is not an emergency-service SLA.
+
+The [Nginx example](../nginx/aashray.conf) is optional for a same-host deployment. Replace the example domain and certificate paths, validate with `nginx -t` and check request size and streaming support. The app does not require Nginx on Vercel.
+
+For the hosted project use `NEXT_PUBLIC_APP_URL=https://aashray-ai.vercel.app` and route both Clerk fallback redirects to `/dashboard`. Preserve the hosted Clerk webhook signing secret when syncing variables. Register Telegram against the hosted URL only after checking the deployed route. To keep your local origin unchanged, run `NEXT_PUBLIC_APP_URL=https://aashray-ai.vercel.app npm run telegram -- register`.
+
+Use `sslmode=verify-full` on both Neon URLs. The pg runtime and Drizzle migration client also enforce this for Neon hosts. A clean local build does not establish hosted provider connectivity, runtime quotas or production readiness.

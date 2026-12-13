@@ -1,0 +1,11 @@
+# Shared memory and retrieval
+
+The same PostgreSQL database stores private ADK state, conversation events, shared incident history, text vectors and spatial data. `SessionStore` reconstructs the latest 40 events plus durable state. The browser retains only the active session ID per account. Do not expose session IDs as authorization.
+
+Normalized text from all channels is embedded at 768 dimensions with [Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings). Both HNSW indexes use cosine distance. Schema checks and runtime validation reject another model or dimension. A model change requires a new migration, separate vector space, re-embedding and a coordinated cutover.
+
+`server/search.ts` narrows candidates with PostGIS geography and event time, ranks them by category, vector similarity, full-text match and distance, and returns up to twelve. Default thresholds are 500 m, 120 minutes and 0.83. Road accidents use one quarter of the radius, half the window and an additional 0.04 similarity requirement. These are demonstration heuristics. Missing pins and GPS accuracy worse than 500 m remain pending. Same location alone never warrants attachment.
+
+The backend rechecks candidates while holding a transaction-scoped lock. Same-owner submissions, repeated text, forwards and repeated evidence hashes do not count as independent corroboration. An exact or very high similarity race can attach to a newly committed matching event. Ambiguous events need review. Different categories can be linked but are never auto-merged. Manual corrections, merges and splits may require reviewer reassessment of summaries and search coverage.
+
+The safety collection starts with the [Ministry of Home Affairs ERSS](https://www.mha.gov.in/emergency-response-support-system-erss) and [National Weather Service flood guidance](https://www.weather.gov/safety/flood-during). The migration records the retrieval date. Publication dates are nullable. Add reviewed documents and chunks by migration. Use **Recover pending jobs** to embed pending text once a key is configured. Category retrieval works before embedding. Add local facilities through Resources only after validating their source and contact details.

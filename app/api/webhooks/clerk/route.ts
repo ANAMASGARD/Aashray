@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { verifyWebhook } from "@clerk/nextjs/webhooks";
 import { and, eq, exists, lt, sql } from "drizzle-orm";
-import { db } from "@/db";
+
 import { deletedUsers, users } from "@/db/schema";
 
 export async function POST(request: NextRequest) {
@@ -24,11 +24,14 @@ export async function POST(request: NextRequest) {
     return new Response(null, { status: 204 });
   }
 
+  const { db } = await import("@/db");
   const { id } = event.data;
   if (!id) return new Response("Missing user ID", { status: 400 });
 
   // Neon executes each batch in one transaction. Serialize events for this ID.
-  const lock = db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+  const lock = db.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`,
+  );
   if (event.type === "user.deleted") {
     await db.batch([
       lock,
@@ -38,9 +41,10 @@ export async function POST(request: NextRequest) {
   } else {
     const user = event.data;
     const profile = {
-      email: user.email_addresses.find(
-        (email) => email.id === user.primary_email_address_id,
-      )?.email_address ?? null,
+      email:
+        user.email_addresses.find(
+          (email) => email.id === user.primary_email_address_id,
+        )?.email_address ?? null,
       firstName: user.first_name,
       lastName: user.last_name,
       username: user.username,
@@ -48,10 +52,14 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date(user.updated_at),
     };
 
-    const deleted = db.select().from(deletedUsers).where(eq(deletedUsers.id, id));
+    const deleted = db
+      .select()
+      .from(deletedUsers)
+      .where(eq(deletedUsers.id, id));
     await db.batch([
       lock,
-      db.insert(users)
+      db
+        .insert(users)
         .values({ id, createdAt: new Date(user.created_at), ...profile })
         .onConflictDoUpdate({
           target: users.id,
