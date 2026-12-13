@@ -4,7 +4,7 @@
 
 Aashray (आश्रय) is the application in [ANAMASGARD/Aashray](https://github.com/ANAMASGARD/Aashray). Its checkout and original Clerk and Neon development services use the older spelling `aashary`. Keep using those services. The linked Vercel project is `aashray-ai`. The baseline deployment shares its database configuration with local development. A code change here does not update Vercel. Verify the target branch before a migration or push.
 
-The app now has public, reporter and administrator experiences. Treat `/demo` and the landing city as synthetic. Never equate an alert, approval, assignment or simulated arrival with external dispatch.
+The app now has public, reporter and administrator experiences. Treat `/demo` and the illustrated city at `/about` as synthetic. The main map uses real satellite imagery and unconfirmed directory listings. Never equate an alert, approval, assignment or simulated arrival with external dispatch.
 
 ## Invariants
 
@@ -17,6 +17,17 @@ The app now has public, reporter and administrator experiences. Treat `/demo` an
 - `app/dashboard/[[...path]]` validates page combinations. `app/api/[...path]` routes API calls. Check authorization at both levels. Preserve the explicit signed Clerk route.
 - The test-only application copy replaces external providers on loopback. No authentication substitute is included in the running product. Never use production credentials for fixture tests.
 
+## Project history · 13 December 2026
+
+- `98589ea` established the Aashray name, Clerk sign-in and user synchronization on Neon. The original folder and service spelling stayed intact.
+- `8bbef81` added reporting, private evidence storage, voice intake, the four Gemini agents, retrieval, incident review, notification delivery and Telegram. Vercel was connected at `aashray-ai.vercel.app`. Database connection normalization made certificate verification explicit.
+- The command center replaced the public entry screen and became both dashboard home views. The former landing page moved to `/about`. The Mapbox globe uses Satellite Streets, 3D building footprints, project-owned glTF facilities, simulated road journeys and an administrator heatmap. Existing building and vehicle generation scripts live in `scripts/`.
+- Addressed Telegram group command parsing was corrected. The configured local reasoning default moved to Gemini 3.5 Flash Lite after the full Flash model timed out. An isolated bilingual webhook test exercised real Google inference and simulated Telegram delivery.
+- The trust extension added field-level provenance, immutable reviews, explainable grouping, source counts, reporter questions, versioned bilingual packets, handoff events, freshness and local draft recovery. Distinct identities no longer trigger automatic corroboration.
+- With explicit approval, `0002_trust` was applied via Drizzle to the existing Neon main database. The pooled connection verified three matching migration hashes, 32 application tables and three evidence triggers. The shared database contained zero reports immediately after migration.
+- Gemini 3.8 Live became the default voice report path. An authenticated test browser sent synthetic speech in English and Hindi in one conversation. Both turns produced transcriptions and audio playback. The 135-character editable draft contained only the reporter’s input. A robotic speech fixture did not trigger voice detection. Keep the optional Prisma and Timbre turn-based path.
+- The Docker-based test runner, evaluation fixtures and prospective Git size check are documented in [Testing](../docs/TESTING.md). The release targets GitHub `main` and the linked Vercel project `aashray-ai`. Production settings now specify the Gemini Live model, both Flash Lite roles and the satellite map style. Keep the production Clerk webhook secret distinct from the local relay.
+
 ## Maintenance
 
-Read [testing](../docs/TESTING.md), [deployment](../docs/DEPLOYMENT.md) and [security](../docs/SECURITY.md). Recheck dependencies with `npm ci`, `npm ls --all` and `npm audit` before removing overrides. Gnani currently constrains ADK to 2.5 or 2.6. The installed Next.js lint plugins require ESLint 9 for a clean peer tree. Revisit when those ranges move. The shipped directory starts with India's national 112 service. Local facilities require a verified source. No third-party production credentials, screenshots, private user data or relay URLs belong here.
+Read [testing](../docs/TESTING.md), [deployment](../docs/DEPLOYMENT.md) and [security](../docs/SECURITY.md). Recheck dependencies with `npm ci`, `npm ls --all` and `npm audit` before removing overrides. Gnani currently constrains ADK to 2.5 or 2.6. The installed Next.js lint plugins require ESLint 9 for a clean peer tree. Revisit when those ranges move. The shipped directory starts with India's national 112 service. Local facilities require a verified source. No third-party production credentials, private screenshots, real user data or relay URLs belong here.

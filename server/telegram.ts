@@ -23,6 +23,7 @@ export function secret(actual: string | null, expected: string) {
     throw new Fault(401, "Invalid secret.");
 }
 const file = z.object({
+  file_unique_id: z.string().max(500).optional(),
   file_id: z.string().max(500),
   file_size: z.number().optional(),
 });
@@ -39,7 +40,8 @@ const update = z.object({
       voice: file.optional(),
       audio: file.optional(),
       document: file.optional(),
-      forward_origin: z.unknown().optional(),
+      forward_origin: z.object({ type: z.string().max(40) }).optional(),
+      reply_to_message: z.object({ message_id: z.int() }).optional(),
       location: z
         .object({
           longitude: z.number().min(-180).max(180),
@@ -68,15 +70,37 @@ export async function receive(body: unknown) {
     !m.location
   )
     return;
+  const text = (m.text ?? m.caption ?? "").trim(),
+    attachment = m.photo?.at(-1) ?? m.document ?? m.audio ?? m.voice;
+  const [prefix] = text.split(/\s/);
+  const [verb, target] = prefix.toLowerCase().split("@");
+  const command = verb.startsWith("/") ? verb : "";
+  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(
+    /^@/,
+    "",
+  ).toLowerCase();
+  if (
+    command &&
+    ((target && bot && target !== bot) ||
+      !["/report", "/location", "/start", "/help", "/status"].includes(command))
+  )
+    return;
+  const argument = text.slice(prefix.length).trim();
   const chat = String(m.chat.id),
     sender = hash("tg:" + m.from.id);
-  if (!permitted(chat)) throw new Fault(403, "Chat is not enabled.");
+  // Acknowledge irrelevant updates so Telegram does not endlessly redeliver them.
+  if (!permitted(chat)) return;
   const tg = {
     chat,
     sender,
     message: String(m.message_id),
     update: String(update_id),
     forwarded: !!m.forward_origin,
+    forwardType: m.forward_origin?.type,
+    chatType: m.chat.type,
+    fileKey: attachment
+      ? hash(attachment.file_unique_id ?? attachment.file_id)
+      : undefined,
   };
   if (
     (await rows(sql`select id from telegram_updates where id=${tg.update}`))
@@ -84,9 +108,6 @@ export async function receive(body: unknown) {
   )
     return;
   await limit(sender);
-  const text = (m.text ?? m.caption ?? "").trim(),
-    attachment = m.photo?.at(-1) ?? m.document ?? m.audio ?? m.voice;
-  const command = text.split(/\s/)[0].split("@")[0].toLowerCase();
   const loc = location.parse(
     m.location
       ? {
@@ -94,14 +115,44 @@ export async function receive(body: unknown) {
           source: "telegram",
         }
       : command === "/location"
-        ? { address: text.slice(9).trim(), source: "telegram" }
+        ? { address: argument, source: "telegram" }
         : { source: "unknown" },
   );
+  if (
+    m.reply_to_message &&
+    !command &&
+    (attachment?.file_size ?? 0) <= maxSize
+  ) {
+    const [prompt] = await rows<{
+      id: string;
+      report_id: string;
+      sender: string;
+    }>(
+      sql`select c.id,c.report_id,r.sender from clarifications c join reports r on r.id=c.report_id where r.chat=${chat} and c.reply_message=${String(m.reply_to_message.message_id)}`,
+    );
+    if (prompt) {
+      if (prompt.sender !== sender) return;
+      await submit(
+        {
+          source: "web",
+          category: "Unknown",
+          key: crypto.randomUUID(),
+          text,
+          evidence: [],
+          location: loc,
+        },
+        null,
+        { ...tg, file: attachment?.file_id },
+        { parent: prompt.report_id, request: prompt.id },
+      );
+      return;
+    }
+  }
   if (
     command === "/location" ||
     m.location ||
     ["/status", "/start", "/help"].includes(command) ||
-    (!attachment && (!text || text === "/report")) ||
+    (!attachment && (!text || (command === "/report" && !argument))) ||
     (attachment?.file_size ?? 0) > maxSize
   ) {
     await transaction(async (t) => {
@@ -150,7 +201,7 @@ export async function receive(body: unknown) {
   }
   await submit(
     {
-      text: text.replace(/^\/report(@\w+)?\s*/i, ""),
+      text: command === "/report" ? argument : text,
       source: "web",
       key: crypto.randomUUID(),
       category: "Unknown",
@@ -184,6 +235,8 @@ export async function downloadTelegram(report: string, file: string) {
 export async function send(p: {
   chat?: string;
   admin?: boolean;
+  question?: string;
+  replyTo?: string;
   text: string;
 }) {
   const chat = p.admin ? need("TELEGRAM_ADMIN_CHAT_ID") : p.chat;
@@ -193,5 +246,18 @@ export async function send(p: {
     (p.admin && csv("TELEGRAM_ALLOWED_CHAT_IDS").includes(chat))
   )
     throw new Fault(403, "Check chat settings.");
-  await new Api(need("TELEGRAM_BOT_TOKEN")).sendMessage(chat, p.text);
+  const message = await new Api(need("TELEGRAM_BOT_TOKEN")).sendMessage(
+    chat,
+    p.text,
+    p.replyTo
+      ? {
+          reply_parameters: { message_id: Number(p.replyTo) },
+          reply_markup: { force_reply: true, selective: true },
+        }
+      : undefined,
+  );
+  if (p.question)
+    await rows(
+      sql`update clarifications set reply_message=${String(message.message_id)} where id=${p.question}`,
+    );
 }

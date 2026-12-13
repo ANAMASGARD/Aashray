@@ -17,8 +17,8 @@ export function need(key: string) {
 export function settings() {
   const result = z
     .object({
-      GEMINI_MODEL: z.string().default("gemini-3.5-flash"),
-      GEMINI_FAST_MODEL: z.string().default("gemini-3.5-flash"),
+      GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+      GEMINI_FAST_MODEL: z.string().default("gemini-3.5-flash-lite"),
       GEMINI_EMBEDDING_MODEL: z
         .literal("gemini-embedding-2")
         .default("gemini-embedding-2"),

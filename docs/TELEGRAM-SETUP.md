@@ -14,6 +14,8 @@ npm run telegram -- remove
 
 Run remove only to decommission the endpoint or before switching to a different consumer. A bot supports one webhook. Do not poll concurrently. The registration script targets `/api/webhooks/telegram` and requests message updates. It prints status without tokens. The [Bot API](https://core.telegram.org/bots/api#setwebhook) sends the secret in a dedicated header.
 
+In privacy mode send `/report@YourBotUsername details`, then reply to the bot with a pin or send `/location@YourBotUsername landmark`. Check progress with `/status@YourBotUsername`. Set `TELEGRAM_BOT_USERNAME` to match the registered bot. Updates from outside the allowlist are acknowledged and ignored.
+
 - `/start`, `/help` and an empty `/report` explain the flow. Ordinary messages and `/report details` create reports.
 - Attach a photo, Ogg voice message, supported audio, image document or PDF. Each message is an individual report. Captions are preserved. File downloads use Telegram's own file path and a 4 MB ceiling. Audio works best under 30 seconds.
 - Send a location pin or `/location landmark` within 15 minutes. It applies to the latest pending submission by the same sender in that chat. Landmark text alone creates no coordinates.

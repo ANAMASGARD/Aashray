@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { MapPin, Mic, Paperclip } from "lucide-react";
 import { toast } from "sonner";
+import { Offline, forgetSaved } from "./offline";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
@@ -78,7 +79,6 @@ export function Pin({
         </Button>
       </div>
       <Atlas
-        picker
         focus={point}
         onPick={(p) => {
           set(p.join(", "));
@@ -89,10 +89,12 @@ export function Pin({
   );
 }
 export function Report({
+  user,
   initial,
   category: cat,
   submitted,
 }: {
+  user?: string;
   initial?: string;
   category?: ReportForm["category"];
   submitted?: () => void;
@@ -112,6 +114,7 @@ export function Report({
     setValue,
     control,
     getValues,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<ReportForm>({
     resolver: zodResolver(reportInput),
@@ -127,6 +130,26 @@ export function Report({
   const loc = useWatch({ control, name: "location" }),
     client = useQueryClient(),
     router = useRouter();
+  useEffect(() => {
+    if (initial !== undefined) return;
+    const raw = sessionStorage.getItem("aashray.review");
+    if (!raw) return;
+    sessionStorage.removeItem("aashray.review");
+    try {
+      const draft = JSON.parse(raw);
+      if (!(draft.expires > Date.now()) || typeof draft.text !== "string")
+        return;
+      setValue("text", draft.text.slice(0, 5000));
+      const p = coordinate.safeParse(draft.point);
+      if (p.success)
+        setValue("location", {
+          point: p.data,
+          source: draft.source === "gps" ? "gps" : "manual",
+        });
+    } catch {
+      toast.error("Unable to restore draft.");
+    }
+  }, [initial, setValue]);
   function pin(point: Point, accuracyMeters?: number) {
     setValue("location", {
       ...getValues("location"),
@@ -162,6 +185,10 @@ export function Report({
         res.warning ?? "Report saved. Check your incident history for updates.",
       );
       await client.invalidateQueries();
+      if (user)
+        await forgetSaved(user, data.key).catch(() =>
+          toast.warning("Check for a saved copy on this device."),
+        );
       submitted?.();
       router.push("/dashboard/reporter/incidents");
     } catch (e) {
@@ -306,6 +333,27 @@ export function Report({
         Your report and attachments may be processed by AI and reviewed by
         authorized administrators. Avoid unnecessary personal information.
       </small>
+      {user && (
+        <Offline
+          user={user}
+          current={getValues}
+          restore={(data) => {
+            reset(data);
+            setFiles([]);
+          }}
+          sent={() => {
+            reset({
+              ...getValues(),
+              text: "",
+              location: { source: "unknown" },
+              key: crypto.randomUUID(),
+              evidence: [],
+            });
+            setFiles([]);
+            void client.invalidateQueries();
+          }}
+        />
+      )}
       <div className="between">
         {!initial && (
           <Link className="actions" href="/dashboard/reporter/voice">

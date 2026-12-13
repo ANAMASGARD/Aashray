@@ -23,13 +23,24 @@ import {
   type Resource,
   type Point,
 } from "@/lib/domain";
+import { needFor } from "@/lib/facilities";
+import { useAssistance, AssistancePanel } from "./assistance";
+import {
+  Facilities,
+  MapTools,
+  Arrival,
+  models,
+  prepare,
+  satellite,
+  framePadding,
+} from "./scene";
 import { journey } from "@/lib/route";
 const useViewport = create<{ bounds: string; set: (b: string) => void }>(
   (set) => ({ bounds: "", set: (bounds) => set({ bounds }) }),
 );
 const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
 type Props = {
-  picker?: boolean;
+  command?: "public" | "reporter" | "admin";
   focus?: Point;
   onPick?: (p: Point) => void;
   resources?: Resource[];
@@ -37,7 +48,7 @@ type Props = {
   simulation?: boolean;
 };
 export default function Atlas({
-  picker,
+  command,
   focus,
   onPick,
   resources,
@@ -45,10 +56,20 @@ export default function Atlas({
   simulation,
 }: Props) {
   const router = useRouter();
-  const live = !picker && !incident;
+  const live = command === "admin";
+  const clientView = !!command && !live;
+  const help = useAssistance(
+    command === "reporter",
+    clientView ? focus : undefined,
+    clientView && incident ? needFor(incident.category) : undefined,
+  );
+  const place = help.chosen ?? help.places[0];
+  const [flat, setFlat] = useState(false);
+  const [mapError, setError] = useState("");
+  const [density, showHeat] = useState(true);
   const { bounds, set } = useViewport();
   const map = useRef<MapRef>(null);
-  const { data, error } = useData<Incident[]>(
+  const { data, error, isPending } = useData<Incident[]>(
     "maps/incidents?bounds=" + bounds,
     live,
   );
@@ -80,6 +101,7 @@ export default function Atlas({
               category: i.category,
               color: colors[i.category],
               label: i.urgency,
+              weight: Math.min(3, Math.max(1, Number(i.total) || 1)),
             },
           },
         ]
@@ -94,9 +116,33 @@ export default function Atlas({
   );
   const [lng, lat] = focus ?? [];
   useEffect(() => {
-    if (lng != null && lat != null)
+    if (!clientView && lng != null && lat != null)
       map.current?.flyTo({ center: [lng, lat], zoom: 14 });
-  }, [lng, lat]);
+  }, [lng, lat, clientView]);
+  const pin = help.point,
+    selected = help.chosen,
+    first = help.places[0];
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || !pin) return;
+    if (selected)
+      m.flyTo({
+        center: selected.point,
+        zoom: 15.8,
+        pitch: flat ? 0 : 57,
+        duration: 1100,
+      });
+    else if (first)
+      m.fitBounds([pin, first.point], {
+        maxZoom: 15.3,
+        padding: framePadding(m),
+        retainPadding: false,
+        pitch: flat ? 0 : 48,
+        duration: 1400,
+      });
+    else
+      m.flyTo({ center: pin, zoom: 14, pitch: flat ? 0 : 50, duration: 1650 });
+  }, [pin, selected, first, ready, flat]);
   useEffect(() => {
     if (!playing) return;
     let frame = 0,
@@ -147,9 +193,23 @@ export default function Atlas({
     );
   }
   return (
-    <div className="stack">
+    <div className={command ? "command-layout" : "stack"}>
+      {clientView && <AssistancePanel help={help} />}
       {live && (
-        <>
+        <section className="assistance monitor stack">
+          <h1>Incident map</h1>
+          <p>
+            {isPending
+              ? "Loading reports…"
+              : `AI-triaged reports · ${filtered.filter((i) => i.point).length} incidents in view`}
+          </p>
+          <Button
+            variant={density ? "default" : "outline"}
+            aria-pressed={density}
+            onClick={() => showHeat(!density)}
+          >
+            Report heatmap {density ? "on" : "off"}
+          </Button>
           <div className="actions">
             {[
               [category.options, filter, "Category"],
@@ -182,7 +242,7 @@ export default function Atlas({
               <option value="168">7 days</option>
             </select>
           </div>
-          <div className="actions">
+          <div className="heat-key">
             {category.options.map((c) => (
               <small key={c}>
                 <span style={{ color: colors[c] }}>●</span> {c}
@@ -193,7 +253,43 @@ export default function Atlas({
             Density reflects reported incidents. It does not predict risk or
             define disaster boundaries.
           </small>
-        </>
+          {error && <p role="alert">{error.message}</p>}
+          <h3>Located incidents</h3>
+          {!isPending && !filtered.some((i) => i.point) && (
+            <small>No matching pins in view.</small>
+          )}
+          {filtered
+            .filter((i) => i.point)
+            .map((i) => (
+              <div key={i.id} className="located">
+                <button
+                  onClick={() =>
+                    map.current?.flyTo({
+                      center: i.point!,
+                      zoom: 14.7,
+                      pitch: flat ? 0 : 45,
+                    })
+                  }
+                >
+                  {i.title} · {i.urgency}
+                </button>
+                <Link href={"/dashboard/admin/incidents/" + i.id}>
+                  Review ↗
+                </Link>
+              </div>
+            ))}
+          <h3>Location pending</h3>
+          {!isPending && !filtered.some((i) => !i.point) && (
+            <small>No pending locations.</small>
+          )}
+          {filtered
+            .filter((i) => !i.point)
+            .map((i) => (
+              <Link key={i.id} href={"/dashboard/admin/incidents/" + i.id}>
+                {i.title} · {i.urgency}
+              </Link>
+            ))}
+        </section>
       )}
       {!token ? (
         <small>
@@ -201,13 +297,7 @@ export default function Atlas({
           NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN.
         </small>
       ) : (
-        <div
-          style={{
-            height: live ? 530 : 320,
-            borderRadius: 15,
-            overflow: "hidden",
-          }}
-        >
+        <div className={command ? "globe" : "inset-map"}>
           <MapView
             ref={map}
             mapboxAccessToken={token}
@@ -215,29 +305,42 @@ export default function Atlas({
               initial ?? {
                 longitude: focus?.[0] ?? 78.9,
                 latitude: focus?.[1] ?? 21.2,
-                zoom: focus ? 14 : 3.6,
-                pitch: simulation ? 55 : 25,
+                zoom: focus
+                  ? 14
+                  : command
+                    ? window.innerWidth < 650
+                      ? 0.84
+                      : 1.55
+                    : 3.6,
+                pitch: simulation ? 55 : command ? 0 : 25,
               }
             }
-            mapStyle={
-              process.env.NEXT_PUBLIC_MAPBOX_STYLE_URL ||
-              "mapbox://styles/mapbox/standard"
-            }
+            mapStyle={satellite}
+            projection={flat ? "mercator" : "globe"}
+            maxPitch={flat ? 0 : 70}
+            onError={(event) => {
+              if (!ready && !map.current?.isStyleLoaded())
+                setError(
+                  event.error.message.includes("WebGL")
+                    ? "WebGL is unavailable. Enable hardware acceleration to see the map."
+                    : "Satellite map unavailable. Check your connection or Mapbox access.",
+                );
+            }}
             onLoad={() => {
               saveView();
-              if (simulation)
-                map.current
-                  ?.getMap()
-                  .addModel(
-                    "rescue",
-                    new URL("/rescue.gltf", window.location.href).href,
-                  );
+              if (map.current)
+                prepare(
+                  map.current,
+                  clientView ? models : simulation ? ["rescue"] : [],
+                );
+              setError("");
               loaded(true);
             }}
             onMoveEnd={saveView}
             interactiveLayerIds={live ? ["dots", "clusters"] : undefined}
             onClick={(e) => {
               const p: Point = [e.lngLat.lng, e.lngLat.lat];
+              if (clientView) help.pin([e.lngLat.wrap().lng, p[1]]);
               onPick?.(p);
               if (simulation && focus) {
                 start(p);
@@ -246,9 +349,9 @@ export default function Atlas({
                 move(0);
               }
               const f = e.features?.[0];
-              if (f?.properties?.id)
+              if (live && f?.properties?.id)
                 router.push("/dashboard/admin/incidents/" + f.properties.id);
-              else if (f)
+              else if (live && f)
                 map.current?.easeTo({
                   center: p,
                   zoom: (map.current?.getZoom() ?? 5) + 2,
@@ -256,6 +359,19 @@ export default function Atlas({
             }}
           >
             <NavigationControl />
+            {clientView && ready && (
+              <Facilities camera={map} help={help} flat={flat} />
+            )}
+            {clientView && ready && pin && place && (
+              <Arrival
+                key={place.id + ":" + pin.join(",")}
+                camera={map}
+                from={place}
+                to={pin}
+                flat={flat}
+              />
+            )}
+
             {live && (
               <>
                 <Source
@@ -263,29 +379,31 @@ export default function Atlas({
                   type="geojson"
                   data={{ type: "FeatureCollection", features }}
                 >
-                  {category.options.map((c) => (
-                    <Layer
-                      key={c}
-                      id={"heat-" + c}
-                      type="heatmap"
-                      filter={["==", ["get", "category"], c]}
-                      paint={{
-                        "heatmap-radius": 40,
-                        "heatmap-opacity": 0.66,
-                        "heatmap-color": [
-                          "interpolate",
-                          ["linear"],
-                          ["heatmap-density"],
-                          0,
-                          "rgba(0,0,0,0)",
-                          0.4,
-                          colors[c],
-                          1,
-                          colors[c],
-                        ],
-                      }}
-                    />
-                  ))}
+                  {density &&
+                    category.options.map((c) => (
+                      <Layer
+                        key={c}
+                        id={"heat-" + c}
+                        type="heatmap"
+                        filter={["==", ["get", "category"], c]}
+                        paint={{
+                          "heatmap-radius": 50,
+                          "heatmap-weight": ["get", "weight"],
+                          "heatmap-opacity": 0.66,
+                          "heatmap-color": [
+                            "interpolate",
+                            ["linear"],
+                            ["heatmap-density"],
+                            0,
+                            "rgba(0,0,0,0)",
+                            0.4,
+                            colors[c],
+                            1,
+                            colors[c],
+                          ],
+                        }}
+                      />
+                    ))}
                 </Source>
                 <Source
                   id="points"
@@ -336,7 +454,7 @@ export default function Atlas({
                 </Source>
               </>
             )}
-            {focus && (
+            {focus && !clientView && (
               <Marker
                 longitude={focus[0]}
                 latitude={focus[1]}
@@ -367,7 +485,7 @@ export default function Atlas({
                         else toast.info("Select a starting point first.");
                       }}
                     >
-                      {r.name}
+                      {r.name} · {r.freshness ?? "Unknown"}
                     </button>
                   </Marker>
                 ),
@@ -399,6 +517,25 @@ export default function Atlas({
               </Source>
             )}
           </MapView>
+          {command && (
+            <MapTools
+              camera={map}
+              help={clientView ? help : undefined}
+              flat={flat}
+              toggle={(next) => {
+                setFlat(next);
+                map.current?.easeTo({
+                  pitch: next || (map.current?.getZoom() ?? 0) < 6 ? 0 : 48,
+                  bearing: 0,
+                });
+              }}
+            />
+          )}
+          {mapError && (
+            <div className="map-error" role="alert">
+              {mapError}
+            </div>
+          )}
         </div>
       )}
       {simulation && token && (
@@ -445,27 +582,6 @@ export default function Atlas({
         <small>
           Suggested roads may be closed or unsafe. Follow local authorities.
         </small>
-      )}
-      {live && (
-        <div className="panel stack">
-          {error?.message}
-          <h3>Location pending</h3>
-          {filtered
-            .filter((i) => !i.point)
-            .map((i) => (
-              <Link key={i.id} href={"/dashboard/admin/incidents/" + i.id}>
-                {i.title} • {i.urgency}
-              </Link>
-            ))}
-          <h3>Located incidents</h3>
-          {filtered
-            .filter((i) => i.point)
-            .map((i) => (
-              <Link key={i.id} href={"/dashboard/admin/incidents/" + i.id}>
-                {i.title} · {i.urgency}
-              </Link>
-            ))}
-        </div>
       )}
     </div>
   );

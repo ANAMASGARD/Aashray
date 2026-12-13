@@ -83,6 +83,7 @@ export const reports = pgTable(
     location: jsonb().notNull(),
     occurred: time(),
     fingerprint: text().notNull(),
+    provenance: jsonb().notNull().default({}),
     duplicate: boolean().notNull().default(false),
     created_at: time(),
   },
@@ -197,6 +198,12 @@ export const resources = pgTable(
     url: text().notNull(),
     contact: text().notNull(),
     verified: boolean().notNull().default(false),
+    availability: text().notNull().default("Unknown"),
+    verified_at: timestamp({ withTimezone: true }),
+    authority: text(),
+    capacity: integer(),
+    accessibility: text(),
+    fresh_hours: integer().notNull().default(24),
     point: geo(),
     updated_at: time(),
   },
@@ -310,3 +317,99 @@ export const limits = pgTable("rate_limits", {
   count: integer().notNull(),
   created_at: time(),
 });
+
+export const claims = pgTable(
+  "incident_claims",
+  {
+    id: id(),
+    incident_id: incident().notNull(),
+    report_id: report().notNull(),
+    field: text().notNull(),
+    value: text().notNull(),
+    classification: text().notNull(),
+    origin: jsonb().notNull(),
+    evidence: jsonb().notNull(),
+    analysis_id: uuid().references(() => analyses.id),
+    created_at: time(),
+  },
+  (t) => [index().on(t.incident_id), index().on(t.report_id)],
+);
+export const reviews = pgTable(
+  "claim_reviews",
+  {
+    id: id(),
+    claim_id: uuid()
+      .notNull()
+      .references(() => claims.id),
+    reviewer: owner(),
+    status: text().notNull(),
+    correction: text(),
+    reason: text().notNull(),
+    related: uuid().references(() => claims.id),
+    created_at: time(),
+  },
+  (t) => [index().on(t.claim_id, t.created_at)],
+);
+export const fusion = pgTable(
+  "fusion_checks",
+  {
+    report_id: report().primaryKey(),
+    incident_id: incident().notNull(),
+    inputs: jsonb().notNull(),
+    decision: text().notNull(),
+    reason: text().notNull(),
+    created_at: time(),
+  },
+  (t) => [index().on(t.incident_id)],
+);
+export const questions = pgTable(
+  "clarifications",
+  {
+    id: id(),
+    report_id: report().notNull(),
+    actor: owner(),
+    question: text().notNull(),
+    reply_message: text(),
+    created_at: time(),
+  },
+  (t) => [index().on(t.report_id), index().on(t.reply_message)],
+);
+export const followups = pgTable(
+  "report_followups",
+  {
+    report_id: report().primaryKey(),
+    parent: report().notNull(),
+    request: uuid().references(() => questions.id),
+    created_at: time(),
+  },
+  (t) => [index().on(t.parent), index().on(t.request)],
+);
+export const shares = pgTable(
+  "incident_shares",
+  {
+    id: id(),
+    incident_id: incident().notNull(),
+    owner: owner(),
+    token_hash: text().unique().notNull(),
+    version: integer().notNull(),
+    recipient: text().notNull(),
+    approved: jsonb().notNull(),
+    packet: jsonb().notNull(),
+    created_at: time(),
+    expires_at: timestamp({ withTimezone: true }).notNull(),
+    revoked_at: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.incident_id, t.owner)],
+);
+export const handoffs = pgTable(
+  "handoff_events",
+  {
+    id: id(),
+    incident_id: incident().notNull(),
+    actor: owner(),
+    state: text().notNull(),
+    reference: text().notNull(),
+    created_at: time(),
+  },
+  (t) => [index().on(t.incident_id, t.created_at)],
+);

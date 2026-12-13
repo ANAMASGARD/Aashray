@@ -24,10 +24,14 @@ import {
   emergency,
 } from "@/lib/domain";
 import { bounded, download, save } from "@/server/media";
+import { issueVoiceToken } from "@/server/live";
 import { ask, history } from "@/server/agents";
 import { streamingTranscript } from "@/server/stream";
 import { speak, transcribe } from "@/server/speech";
 import { mapRequest } from "@/server/maps";
+import { dossier, coordinateCase } from "@/server/dossier";
+import { prepare } from "@/server/packets";
+import { followup } from "@/lib/trust";
 import { events, inbox, receipt } from "@/server/events";
 
 const uid = (id: string) => z.uuid().parse(id);
@@ -73,6 +77,31 @@ async function serve(req: Request, path: string[]) {
   const offset = number.parse(q.get("offset") ?? 0);
   if (!get || route === "events")
     await limit(a.id + ":" + root, root === "uploads" ? 12 : 30);
+  if (root === "incidents" && path.length === 3) {
+    const id = uid(second);
+    if (get && third === "dossier") return dossier(a, id);
+    if (post && ["packet", "preview", "share", "revoke"].includes(third))
+      return prepare(a, id, third, await body(req));
+    if (
+      post &&
+      ["questions", "review", "association", "handoff"].includes(third)
+    ) {
+      const result = await coordinateCase(a, id, third, await body(req));
+      await pump();
+      return result;
+    }
+    if (post && third === "reply") {
+      const data = followup.parse(await body(req));
+      const result = await submit(
+        { ...data, source: "web", category: "Unknown" },
+        a.id,
+        undefined,
+        { ...data, incident: id },
+      );
+      await pump();
+      return result;
+    }
+  }
   if (get) {
     if (root === "reports" && path.length <= 2)
       return originals(a, offset, undefined, second && uid(second));
@@ -140,6 +169,7 @@ async function serve(req: Request, path: string[]) {
       a.id,
       req.headers.get("content-type")?.split(";")[0],
     );
+  if (post && route === "voice/live") return issueVoiceToken(a.id);
   if (post && route === "voice/stream") return streamingTranscript(req);
   if (post && route === "voice/transcribe")
     return transcribe(await bounded(req.body), req.signal);

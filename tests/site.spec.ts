@@ -4,14 +4,26 @@ test("public map, safety information and isolated rescue demo", async ({
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /Bridging crisis/ }),
+    page.getByRole("heading", { name: "How can we help?" }),
   ).toBeVisible();
-  await expect(page.locator('a[href="tel:112"]')).toBeVisible();
+  await page.getByRole("button", { name: "Medical help" }).click();
+  await expect(page.getByText(/Tap the map/)).toBeVisible();
+  await page.getByText("All services").click();
+  await expect(
+    page.getByRole("link", { name: /Emergency 112/ }),
+  ).toHaveAttribute("href", "tel:112");
+  await page.getByLabel("About Aashray").click();
+  await expect(
+    page.getByRole("heading", { name: /From fragmented reports/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /In immediate danger/ }),
+  ).toBeVisible();
   await page.getByLabel("Next incident").click();
   await expect(
     page.getByText("Central junction", { exact: false }),
   ).toBeVisible();
-  await page.getByText("Explore demo").click();
+  await page.getByRole("link", { name: /Explore demo/ }).click();
   await page.getByText("Verify flood report").click();
   await expect(page.getByText(/Verified by demo reviewer/)).toBeVisible();
   await page.getByText("Play simulation").click();
@@ -25,6 +37,14 @@ test("public map, safety information and isolated rescue demo", async ({
 test("mobile layout and anonymous access", async ({ page, request }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "How can we help?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+  await expect(
+    page.getByRole("link", { name: "Voice assistant" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
@@ -44,6 +64,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
     !process.env.TEST_DATABASE_URL,
     "Requires disposable local PostgreSQL and test-only application copy.",
   );
+  test.setTimeout(130000);
   const cookie = (value: string) => ({
     name: "fixture-user",
     value,
@@ -52,15 +73,32 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   const user = "reporter-" + crypto.randomUUID();
   await context.addCookies([cookie(user)]);
   await page.goto("/dashboard");
-  await expect(page.getByText("Talk to Aashray AI")).toBeVisible();
+  await expect(page.getByText("Start voice report")).toBeVisible();
+  await page.getByLabel("Emergency report").fill("Test draft");
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.locator("#story")).toHaveValue("Test draft");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Save locally" }).click();
+  await expect(
+    page.getByText(/Waiting for connection · Not delivered/),
+  ).toBeVisible();
+  await context.setOffline(false);
+  await page.getByText("Delete local copy").click();
+  await expect(page.getByText("Restore draft")).toHaveCount(0);
   expect((await page.request.get("/api/admin/overview")).status()).toBe(403);
   const ops = await browser.newContext({ baseURL });
   await ops.addCookies([cookie("test-ops")]);
   const admin = await ops.newPage();
-  await admin.goto("/dashboard/admin/map");
+  await admin.goto("/dashboard/admin");
   await expect(
-    admin.getByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/),
+    admin.getByRole("button", { name: "Report heatmap on" }),
   ).toBeVisible();
+  if (process.env.TEST_MAPBOX_TOKEN)
+    await expect(admin.locator(".mapboxgl-canvas")).toBeVisible();
+  else
+    await expect(
+      admin.getByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/),
+    ).toBeVisible();
   const id = Math.floor(Math.random() * 1e9),
     point = [74 + Math.random() * 5, 15 + Math.random() * 10];
   const telegram = {
@@ -69,7 +107,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
       message_id: id,
       chat: { id: -77, type: "group" },
       from: { id, is_bot: false },
-      caption: "Flood near the crossing",
+      caption: "स्कूल के पास बाढ़ है, बच्चे फंसे हैं।",
       photo: [{ file_id: "mock" }],
     },
   };
@@ -105,6 +143,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
     200,
   );
   await page.goto("/dashboard/reporter/voice");
+  await page.getByText("Use turn-based voice").click();
   await page.getByText("Mute", { exact: true }).click();
   await context.grantPermissions(["microphone"]);
   await page.evaluate(() => {
@@ -127,10 +166,13 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await expect(page.getByText("Finish recording")).toBeVisible();
   await page.waitForTimeout(800);
   await page.getByText("Finish recording").click();
-  await expect(page.locator("textarea")).toHaveValue("Flood at the crossing");
+  await expect(page.locator("textarea")).toHaveValue(
+    "School ke paas बाढ़ है, children trapped",
+  );
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Where is the flooding?")).toBeVisible();
   await page.reload();
+  await page.getByText("Use turn-based voice").click();
   await expect(page.getByText("Where is the flooding?")).toBeVisible();
   await page.getByText("Review report draft").click();
   await page.getByPlaceholder("Longitude, latitude").fill(point.join(","));
@@ -146,6 +188,42 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
       { timeout: 35000 },
     )
     .toBe(2);
+  const fwd = {
+    ...telegram.message,
+    from: { id: id + 5, is_bot: false },
+    message_id: id + 2,
+    forward_origin: { type: "user" },
+  };
+  await send({ update_id: id + 2, message: fwd });
+  await send({
+    update_id: id + 3,
+    message: {
+      ...fwd,
+      message_id: id + 3,
+      caption: undefined,
+      photo: undefined,
+      location: { longitude: point[0], latitude: point[1] },
+    },
+  });
+  const base = "/api/incidents/" + flood + "/";
+  const book = async () => (await admin.request.get(base + "dossier")).json();
+  await expect
+    .poll(async () => (await book()).trust?.reports, { timeout: 35000 })
+    .toBe(3);
+  const ledger = await book();
+  expect(ledger.trust).toMatchObject({
+    copies: 1,
+    unique: 1,
+    forwarded: 1,
+    identities: 3,
+    independence: "Unknown",
+  });
+  expect(ledger.checks).toHaveLength(3);
+  expect(
+    ledger.facts.find(
+      (f: { field: string }) => f.field === "Original statement",
+    ),
+  ).toBeTruthy();
   await page.goto("/dashboard/reporter/report");
   await page.locator("textarea").fill("Road accident near crossing");
   await page.locator("#category").selectOption("Road accident");
@@ -165,6 +243,16 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await expect(
     admin.getByText(/Road accident near the crossing/).first(),
   ).toBeVisible({ timeout: 35000 });
+  if (process.env.TEST_MAPBOX_TOKEN) {
+    await admin.getByLabel("Category", { exact: true }).selectOption("Flood");
+    await expect(admin.locator(".located").first()).toContainText(/Flood/);
+    await admin
+      .getByLabel("Category", { exact: true })
+      .selectOption("Road accident");
+    await expect(admin.locator(".located").first()).toContainText(
+      /Road accident/,
+    );
+  }
   await admin.goto("/dashboard/admin/notifications");
   await expect(
     admin.getByText("Critical preliminary report", { exact: true }).first(),
@@ -174,5 +262,66 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await expect(page.getByText(/Verified ·/).first()).toBeVisible({
     timeout: 35000,
   });
+  await page.goto("/dashboard/reporter/incidents/" + flood);
+  await page.getByRole("button", { name: "Find nearby services" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Find shelter", level: 1 }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Hide nearby services" }).click();
+  const own = await (await page.request.get("/api/incidents/" + flood)).json();
+  const report = own.reports[0].id;
+  const question = await admin.request.post(base + "questions", {
+    data: { report, question: "Can you confirm the location?" },
+  });
+  expect(question.status()).toBe(200);
+  await page.reload();
+  await page.getByRole("button", { name: /^Questions/ }).click();
+  await page.getByLabel("Your update").first().fill("Near the school entrance");
+  await page.getByRole("button", { name: "Submit update" }).first().click();
+  await expect
+    .poll(async () => (await book()).requests[0].responses.length)
+    .toBe(1);
+  await expect
+    .poll(async () => (await runs())[0].stage, { timeout: 35000 })
+    .toBe("Complete");
+  expect((await runs())[0].incident_id).toBe(flood);
+  await page.getByRole("button", { name: "Share packet", exact: true }).click();
+  await page.getByText("Preview redactions", { exact: true }).click();
+  await expect(page.locator(".packet-preview")).toContainText("बाढ़");
+  await expect(page.locator(".packet-preview")).not.toContainText(
+    point[0].toString(),
+  );
+  await page.getByLabel(/I reviewed this preview/).check();
+  await page.getByText("Prepare packet", { exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByText("Download PDF", { exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/pdf$/);
+  await page.getByText("Create secure link", { exact: true }).click();
+  const url = await page
+    .getByLabel("Secure link", { exact: true })
+    .inputValue();
+  const reader = await browser.newPage();
+  await reader.goto(url);
+  await expect(reader.locator("main")).toContainText("Aashray organizes");
+  await page
+    .getByRole("button", { name: "Revoke", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByText(/Revoked/, { exact: false }).first(),
+  ).toBeVisible();
+  await reader.goto(url);
+  await expect(reader.locator("main")).toContainText("revoked");
+  await reader.close();
+  await page.getByRole("button", { name: "Handoff", exact: true }).click();
+  await page.getByText("Preview redactions", { exact: true }).click();
+  await page.getByLabel(/I reviewed this preview/).check();
+  await page.getByText("Prepare packet", { exact: true }).click();
+  await expect(page.getByText(/^Packet prepared ·/)).toBeVisible();
+  await page
+    .getByPlaceholder("Source, reference and time")
+    .fill("Synthetic practice only");
+  await page.getByText("Record Handoff initiated").click();
+  await expect(page.getByText(/^Handoff initiated ·/)).toBeVisible();
   await ops.close();
 });

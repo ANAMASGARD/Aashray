@@ -1,6 +1,6 @@
 # Shared memory and retrieval
 
-The same PostgreSQL database stores private ADK state, conversation events, shared incident history, text vectors and spatial data. `SessionStore` reconstructs the latest 40 events plus durable state. The browser retains only the active session ID per account. Do not expose session IDs as authorization.
+The same PostgreSQL database stores private ADK state, conversation events, shared incident history, text vectors and spatial data. `SessionStore` reconstructs the latest 40 events plus durable state. For turn-based voice the browser keeps the active session ID per account. Gemini Live transcripts stay in the open view. The separate low-bandwidth form can persist a text and location draft in IndexedDB on this device. Do not expose session IDs as authorization.
 
 Normalized text from all channels is embedded at 768 dimensions with [Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings). Both HNSW indexes use cosine distance. Schema checks and runtime validation reject another model or dimension. A model change requires a new migration, separate vector space, re-embedding and a coordinated cutover.
 

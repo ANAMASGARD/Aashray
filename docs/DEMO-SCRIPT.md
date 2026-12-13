@@ -1,8 +1,28 @@
 # Demonstration
 
+## Repeatable four-submission case
+
+Use a Linux workstation with Node 24+, Docker, npm and network access to install the test database packages. Close any existing fixture server on 3101. Run from the repository root.
+
+```sh
+npm ci
+npx playwright install chromium
+npm run demo:case
+```
+
+Use `npm run demo:case -- --headed` to watch the browser. For optional satellite tiles, pass just a restricted browser token as `TEST_MAPBOX_TOKEN`. The run starts a temporary PostgreSQL database, copies application sources to a temporary directory and uses local synthetic identities, media, speech, Telegram transport and model responses. It exercises application routes, SQL, the Workflow runtime and the browser. Nothing is submitted to Neon, an emergency service or a real reporting group. The setup needs GNU cp and sufficient disk for the dependencies. The copied app and automatically provisioned database are discarded on exit.
+
+1. A Hindi Telegram caption and test image represent a flood at a school. A second update supplies the pin. Replaying the first update must not create another original.
+2. A separate browser user reviews and submits a synthetic Hinglish voice turn for that pin. This fixture tests the alternative voice pathway without Google credentials.
+3. Another Telegram sender forwards the same image. Check three originals, three account identities, two possible sources, one unique file and one repeated file. Independence remains unknown.
+4. A web report of a road accident stays separate at the same location. The optional Mapbox run checks the two categories through the incident filters.
+5. A reviewer verifies the flood and asks a question. The reporter replies. The new submission attaches to the same case and completes reassessment. It is a follow-up, separate from the four originals.
+6. Preview the restricted bilingual packet, grant consent, download the PDF, open the bearer link in a separate context and revoke it. The test checks that reopening the link fails. Prepare and record a practice handoff. No dispatch occurs.
+7. Use `npm run test:isolated` for additional checks covering corrections, evidence access, Telegram replies, expiry, ownership and all later handoff states. See [readiness limits](IMPLEMENTATION.md).
+
 ## Without credentials
 
-Open `/`. Use the map arrows or category markers to inspect the fictional reports. Select **Explore demo**. Review the two simulated flood reports and the separate road accident. Verify the flood, inspect the updated reporter label and play, pause and reset the simulated journey. Reload to reset everything. This screen never saves reports.
+Open `/about`. Use the map arrows or category markers to inspect the fictional reports. Select **Explore demo**. Review the two simulated flood reports and the separate road accident. Verify the flood, inspect the updated reporter label and play, pause and reset the simulated journey. Reload to reset everything. This screen never saves reports.
 
 ## Controlled end-to-end walkthrough
 

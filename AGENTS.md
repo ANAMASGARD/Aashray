@@ -1,3 +1,27 @@
+# Working on Aashray
+
+Aashray is an India-focused emergency reporting and human review application. Citizen safety, ownership checks and clear provenance take precedence over presentation. Preserve the generated Next.js blocks below.
+
+## Start here
+
+1. Read [project history](MEMORY/MEMORY.md), [architecture](docs/ARCHITECTURE.md), [Gemini roles](docs/AI-AGENTS.md) and the relevant installed Next.js guide.
+2. Use Node 24+ and npm with the committed lockfile. Check the current worktree. Do not overwrite unrelated edits. Generated dependencies, caches, test output, captured media and environment files stay out of Git.
+3. Run `npm ci` for a clean checkout and `npm run dev` for the app. Never edit generated Workflow handlers. `next.config.ts` preserves the Clerk loopback rewrite and wraps Next with Workflow.
+
+## Code boundaries
+
+- `app/` holds the routes. `components/` holds the map, dashboard and report UI. Keep the map first on public and signed-in entry routes. Keep the simulated demo clearly labeled.
+- `lib/domain.ts` and `lib/trust.ts` define shared contracts. Validate incoming data on the server. Authorize each case, report, media object and share independently. Check admin privileges again in mutation handlers.
+- `server/intake.ts` and `server/pipeline.ts` own report state. Preserve source keys, transaction locks and outbox semantics. Each new reply is a separate report linked to the original. Never discard a conflicting claim. Follow current report membership when reading the ledger.
+- `server/agents.ts` uses Google ADK for four roles. Model output is untrusted. Only humans can verify evidence or record a response. Keep public sharing behind preview, scoped authorization and explicit consent. Never log keys, bearer links, private transcripts or exact incident locations.
+- `server/live.ts` issues short-lived Live sessions. Never send a Google API key to a browser. End microphone capture and playback on exit. Preserve an editable reporter-only draft and require confirmation.
+- `db/schema.ts` and `drizzle/` are authoritative. Generate and inspect migrations, including handwritten SQL triggers. Never rewrite an applied migration or reset a shared database. Check the target before migration. Local and hosted configurations can share Neon main.
+- Do not contact emergency services or use real chats in tests. Use synthetic data. No release, remote push, webhook changes or production changes without authorization.
+
+## Verification
+
+Run `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:isolated`, `npm run eval`, `npm audit` and `npm run size`. Install Playwright Chromium first. The isolated suite uses Docker on Linux by default. See [testing](docs/TESTING.md) for an existing disposable database or optional provider checks. Keep both the prospective file tree and Git pack below 10,000,000 bytes. Record measured results separately from assumptions.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

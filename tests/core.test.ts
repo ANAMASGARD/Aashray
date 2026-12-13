@@ -18,7 +18,65 @@ import { secret, permitted, receive } from "@/server/telegram";
 import { schemas, specialist } from "@/server/agents";
 import { transcribe, speak } from "@/server/speech";
 import { Prisma, Timbre } from "gnani-adk";
+import { nearby, needFor } from "@/lib/facilities";
 import { databaseUrl } from "@/db/connection";
+
+it("sorts matching services by distance and keeps unverified listings separate", () => {
+  expect(needFor("Earthquake")).toBe("homeless_shelter");
+  expect(needFor("Road accident")).toBe("hospital");
+  expect(needFor("Unknown")).toBeUndefined();
+  const listing = (name: string, x: number, ids: string[]) => ({
+    properties: { name, mapbox_id: name, poi_category_ids: ids },
+    geometry: { coordinates: [x, 28] },
+  });
+  const matches = nearby(
+    "hospital",
+    [77, 28],
+    [
+      listing("Far hospital", 78, ["hospital"]),
+      listing("Other", 77.004, ["police_station"]),
+      listing("Individual", 77.002, ["hospital_unit", "hospital"]),
+      listing("Test hospital", 77.04, ["hospital"]),
+      listing("Test hospital", 77.04, ["hospital"]),
+      null,
+    ],
+    [
+      {
+        id: "unit",
+        kind: "Hospital",
+        categories: ["Medical emergency"],
+        point: [77.01, 28],
+        name: "Clinic",
+        verified: true,
+        contact: "",
+        url: "https://example.org",
+      },
+    ],
+  );
+  expect(matches.map((x) => x.id)).toEqual(["unit", "Test hospital"]);
+  expect(matches[1].url).toBeUndefined();
+});
+it("ignores Telegram commands addressed to other bots and non-reporting chats", async () => {
+  vi.stubEnv("TELEGRAM_ALLOWED_CHAT_IDS", "-1");
+  vi.stubEnv("TELEGRAM_BOT_USERNAME", "@AashrayAIBot");
+  for (const [id, text] of [
+    [-1, "/report@anotherbot testing"],
+    [-1, "/unknown"],
+    [-2, "/report not allowed"],
+  ] as const) {
+    await expect(
+      receive({
+        update_id: 6,
+        message: {
+          message_id: 45,
+          chat: { id, type: "group" },
+          from: { id: 7, is_bot: false },
+          text,
+        },
+      }),
+    ).resolves.toBeUndefined();
+  }
+});
 
 it("keeps full TLS verification on both Neon URLs without rewriting local test connections", () => {
   for (const host of ["ep-test.neon.tech", "ep-test-pooler.neon.tech"]) {

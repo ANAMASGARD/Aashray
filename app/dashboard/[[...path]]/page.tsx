@@ -31,6 +31,7 @@ async function Secure({ params }: { params: Promise<{ path?: string[] }> }) {
   if (!mode) redirect("/dashboard/" + (user.admin ? "admin" : "reporter"));
   const routes = {
     admin: [
+      "overview",
       "",
       "incidents",
       "map",

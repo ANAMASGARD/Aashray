@@ -3,19 +3,29 @@
   --font-sans: var(--geist);
   --font-mono: var(--mono);
   --color-background: #fff;
-  --color-foreground: #122924;
-  --color-primary: #096555;
-  --color-primary-foreground: white;
-  --color-secondary: #e3f1e9;
-  --color-secondary-foreground: #095347;
+  --font-head: var(--display);
+  --color-foreground: #171411;
+  --color-primary: #ffdc58;
+  --color-primary-hover: #ffd12e;
+  --color-primary-foreground: #12100c;
+  --color-secondary: #171411;
+  --color-secondary-hover: #322f2b;
+  --color-secondary-foreground: #fff;
+  --color-sidebar: #fff9ed;
+  --color-sidebar-foreground: #171411;
+  --color-sidebar-border: #171411;
+  --color-sidebar-ring: #c72a29;
+  --color-destructive-foreground: white;
+  --shadow-md: 3px 3px 0 #171411;
+  --shadow-lg: 4px 4px 0 #171411;
   --color-muted: #eff4f1;
   --color-muted-foreground: #53665f;
-  --color-border: #dce4df;
+  --color-border: #171411;
   --color-input: #cfd9d4;
   --color-ring: #128676;
-  --color-destructive: #ce3925;
-  --color-accent: #ebf5f1;
-  --color-accent-foreground: #075848;
+  --color-destructive: #db2b2a;
+  --color-accent: #ffe7a3;
+  --color-accent-foreground: #171411;
   --color-card: white;
   --color-card-foreground: #112d27;
 }
@@ -39,16 +49,18 @@ button:disabled {
 a:hover {
   color: #08836b;
 }
-a[data-slot="button"]:hover {
-  color: inherit;
+a[data-variant="default"]:hover {
+  color: #171411;
 }
-a[data-variant="default"]:hover,
+a[data-variant="secondary"]:hover,
 a[data-variant="destructive"]:hover {
-  color: white;
+  color: #fff;
 }
 [data-slot="button"] {
   border-radius: 10px;
-  font-weight: 570;
+  font-family: var(--space), sans-serif;
+  border-color: #171411;
+  font-weight: 700;
 }
 [data-slot="button"][data-size="lg"] {
   height: 46px;
@@ -614,54 +626,6 @@ footer {
     transition: none !important;
   }
 }
-.workspace {
-  display: grid;
-  grid-template-columns: 246px minmax(0, 1fr);
-  min-height: 100vh;
-  background: #f4f7f4;
-}
-.workspace aside {
-  background: white;
-  border-right: 1px solid #dee6e0;
-  padding: 30px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-.workspace aside .brand {
-  margin: 0 10px 22px;
-}
-.workspace .kicker {
-  margin-left: 12px;
-}
-.workspace nav {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.workspace nav a,
-.switch,
-.facility {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-weight: 540;
-  color: #496159;
-  font-size: 15px;
-  white-space: nowrap;
-}
-.workspace nav a:hover,
-.workspace nav a[aria-current],
-.switch {
-  background: #e3f1eb;
-  color: #076452;
-}
-.workspace nav svg {
-  width: 19px;
-  height: 19px;
-}
 .workspace .actions,
 .between,
 .row {
@@ -750,35 +714,6 @@ select {
   text-decoration: underline;
 }
 @media (max-width: 940px) {
-  .workspace {
-    display: block;
-  }
-  .workspace aside {
-    padding: 15px 5% 10px;
-    gap: 12px;
-  }
-  .workspace aside .brand {
-    margin: 0;
-  }
-  .workspace nav {
-    flex-direction: row;
-    overflow: auto;
-  }
-  .workspace nav a {
-    padding: 9px 12px;
-  }
-  .workspace .kicker {
-    display: none;
-  }
-  .switch {
-    position: absolute;
-    top: 12px;
-    right: 5%;
-    font-size: 12px;
-  }
-  .bar {
-    padding: 10px 5%;
-  }
   .desk {
     margin: 24px auto;
   }

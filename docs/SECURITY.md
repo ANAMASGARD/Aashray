@@ -17,6 +17,12 @@ Clerk deletion removes the profile, roles, receipts, private notifications, sess
 
 Daily maintenance deletes orphan uploads after one day, evidence after 30 days in batches of 50, idle conversations after 30 days, old Telegram deduplication entries after 30 days and old rate counters after one hour. Cleanup needs a valid cron secret and Blob access. Run additional passes for a backlog. Reports, incident text, AI analyses, audit log, workflow records and notification history are retained for ongoing review until an authorized operator redacts or removes them. Detached text may still identify someone. Profile deletion is not full erasure of incident content. Define a jurisdiction-specific retention period, review workflow log retention and provide redaction and deletion procedures before real use.
 
+## Sharing, follow-ups and low bandwidth
+
+Read [the packet threat model](SHARING.md) before enabling sharing. Public readers see only pre-approved snapshots. Review visibility follows the current report link, including after a merge or split. Staff-only decisions, comments and relationship targets do not appear in citizen dossiers. Telegram groups are visible to participants. Group prompts use predefined questions and replies are matched to the outgoing prompt, original sender and allowlisted chat.
+
+IndexedDB saves an account-keyed text and location draft only on request. Device storage is not encrypted by Aashray. Delete local copies on shared devices. Map-to-form draft transfer uses temporary session storage. Live transcripts stay in the current page until cleared or discarded. Do not capture production traces or browser storage in support requests.
+
 ## Operational limits
 
 External delivery is at least once. A crash between Telegram accepting a message and the receipt commit can duplicate it. Review failed deliveries and inspect provider records before retrying. Search thresholds have no validated emergency meaning. Unverified reports may be critical. A cluster represents similar claims, never a confirmed danger boundary. Never infer safe passage from a route or availability from a directory listing.

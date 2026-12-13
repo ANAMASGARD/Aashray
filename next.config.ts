@@ -2,6 +2,8 @@ import { withWorkflow } from "workflow/next";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The idle development badge covers the bottom-left navigation button.
+  devIndicators: false,
   // Preserve the request origin for Clerk rewrites on IPv4 loopback.
   skipProxyUrlNormalize: true,
   serverExternalPackages: [

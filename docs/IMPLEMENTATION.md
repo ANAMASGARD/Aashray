@@ -1,26 +1,38 @@
-# Implementation and verification
+# Implementation and verification · 13 December 2026
 
-Aashray is a [hackathon prototype](https://aashray-ai.vercel.app) backed by Neon. The public demo uses simulated data. No external dispatch is connected.
+This report records the pre-release checks for Aashray. The approved additive migration is on the existing Neon main branch. The [deployment checklist](DEPLOYMENT.md) covers the linked GitHub and Vercel projects.
 
-## Delivered
+## What changed
 
-- [Public, reporter and admin pages and the API](ARCHITECTURE.md) run in the existing Next.js application. The public city and rescue demo use original fictional graphics.
-- [Package manifest](../package.json) and [lockfile](../package-lock.json) pin the dependency tree. In particular, Google ADK 2.6.0 pairs with gnani-adk 0.1.2. ESLint 9.39.5 matches the peer ranges of the current React and import lint plugins. npm marks ESLint 9 deprecated. Revisit with the next compatible plugin releases.
-- [Migration 0001](../drizzle/0001_response.sql) adds 23 tables to the existing two, including PostGIS points, pgvector HNSW indexes, the transactional outbox, roles, sessions, evidence, audit and review state. The existing migration is unchanged.
-- [Setup instructions and every environment variable](ENVIRONMENT.md), [AI](AI-AGENTS.md), [Telegram](TELEGRAM-SETUP.md), [speech](VOICE-SETUP.md), [maps](MAPBOX-SETUP.md), [deployment](DEPLOYMENT.md), [testing](TESTING.md) and [demo walkthrough](DEMO-SCRIPT.md) are available separately.
+- **Incident review.** The [ledger and fusion panel](TRUST.md) track originals, later AI analyses, locations, evidence hashes and reviewer corrections. The panel explains candidate decisions and separates reports, account identities, repeated material and possible independent sources. Accepting or rejecting a recommendation records a decision. Use explicit merge, split, link and unlink actions to change membership or relationships.
+- **Two-way reporting.** The reporter inbox and Telegram accept follow-ups. A reply is a linked submission and runs through the [four Gemini roles](AI-AGENTS.md). The urgency alert can precede human verification. The directory tracks availability and freshness. A browser can retain a single text and pin draft per account for manual submission after reconnecting.
+- **Speech.** From [the local home page](http://localhost:3000), click **Start voice report**, sign in if prompted and allow microphone access. If sign-in took longer than the start window, press **Start Gemini Live**. Speak, choose **End conversation** and **Review report draft**. Only the speaker's words prefill the report. Correct the draft and location before confirming. For a test, clear the transcript without submitting. [Voice setup](VOICE-SETUP.md) covers the optional turn-based path.
+- **Disclosure.** [Bilingual packets](SHARING.md) support printable text, PDF, JSON, local QR generation and expiring bearer links. The server checks the reporter's scope, approved preview and consent. It stores token hashes. Revocation blocks later retrieval. Authority handoff stages require explicit human actions and references.
+- **Continuity.** The same Next.js app preserves Clerk and its signed user sync, Drizzle, Neon, private Blob evidence, Vercel Workflow, Google ADK, Gnani voice, Telegram, the satellite command center, 3D buildings, simulated road journeys and administrator heatmap. The original public presentation is under `/about`. The fictional `/demo` remains isolated.
 
-## Evidence and boundaries
+## Database and API
 
-A clean install, dependency tree validation, audit, lint, type checking, production builds and migration generation ran locally. An additional production build succeeded with the Clerk and database keys blank. After testing on disposable local PostgreSQL 17, the response migration was applied to the existing Neon PostgreSQL 19 database on 13 December 2026. The pooled connection verified both migration hashes, all 25 application tables, 16 explicit indexes, PostGIS 3.7.0 and pgvector 0.8.7.
+[0002_trust](../drizzle/0002_trust.sql) extends reports and resource freshness and adds seven tables and three capture triggers. It was tested against disposable PostgreSQL 17 before application to Neon PostgreSQL 19. The pooled connection confirmed all three migration hashes, 32 application tables, three evidence triggers and zero reports immediately after application. No fixture reports were sent to Neon. Do not rerun SQL by hand.
 
-The isolated suite exercised 20 Vitest tests and three Playwright scenarios. Separate service checks verified Neon extensions, Gemini embeddings, Gnani speech synthesis and transcription, private Blob access, Mapbox and Telegram bot identity. The full browser workflow used a temporary app copy, simulated identity, synthetic microphone input and mocked provider boundaries. It exercised the actual local workflow runtime and PostgreSQL, including photo access controls, user history, cross-channel linking, a separate road accident, notification and review. The original checkout served the desktop and mobile public screens. Real Clerk forms displayed Google, Facebook and GitHub and redirected anonymous dashboard visitors. Actual social login and hosted delivery remain unverified.
+- `POST /api/voice/live` issues a rate-limited single-use Google credential for the current Clerk user. The long-lived key stays server-side.
+- `GET /api/incidents/[id]/dossier` returns role-scoped case data. POST actions under the same incident include `review`, `association`, `questions`, `reply`, `preview`, `packet`, `share`, `revoke` and `handoff`. Incident and resource edits extend the existing PATCH routes.
+- `GET /packet` serves a standalone reader. `POST /packet` checks an expiring token without putting it in the server URL. See the [API inventory](ARCHITECTURE.md).
 
-## Remaining work before using a real environment
+## Verification
 
-1. Configure a trusted administrator. The existing Neon main branch is current. Check migration status separately for any other target.
-2. Review browser token restrictions and environment isolation. Index the knowledge collection with **Recover pending jobs**. Populate source-backed facilities through the admin directory.
-3. Test provider access, actual microphone and streaming support, multimodal accuracy, mobile browser support, Mapbox WebGL and glTF rendering, and end-to-end hosted Workflow retries. Exercise both languages and use the live probes only with approved keys.
-4. Review [security and retention](SECURITY.md). Text and audit retention, redaction, malware screening, operator access and abuse controls require review before using personal data.
-5. Authorize and verify a preview before production. External alerts are informational. Administrative approval is an audited database action. There is no connection to dispatch or authenticated responder GPS.
+| Check | Observed result |
+| --- | --- |
+| Lint, TypeScript, production build and npm audit | Passed, zero known npm vulnerabilities |
+| `npm run test:isolated` | 28 Vitest tests and 3 Playwright scenarios passed. Six opt-in provider tests skipped |
+| `npm run demo:case` with Mapbox enabled | Three browser scenarios passed, including the four submissions, clarification, PDF download, revocation and practice handoff |
+| Separate Telegram webhook scenario | Real Gemini completed four stages with a fictional report. Telegram delivery and identities were simulated |
+| Separate Live browser check | Real Google conversation with synthetic English and Hindi speech in sequence. Both produced transcripts and scheduled audio. Only reporter speech reached the editable draft |
+| `npm run eval` | Ten synthetic submissions, 31 ms median and 108 ms p95 through preview. All 11 matching pairs grouped, zero false merges across 34 unrelated pairs, zero misses on seven urgent fixtures. See [methodology](EVALUATION.md) |
 
-The implementation is intentionally bounded. Uploads use separate requests up to 4 MB each. Microphone input and replies are turn-based, including optional streamed upload and progressive playback. The seeded directory contains the national helpline, with no invented local facilities. The safety collection has two reviewed sources. Search thresholds are heuristics and classification is subject to human correction.
+The replay uses fixed model outputs. It measures local application behavior and excludes live provider latency. It does not establish model accuracy. Follow the [demo script](DEMO-SCRIPT.md) for the exact setup. Use `npm run size` to measure the prospective Git tree and packed history, including new files.
+
+## Before a release
+
+The tested local integrations required no additional keys. The Live model override is optional. Check [environment separation](ENVIRONMENT.md), production Clerk credentials and OAuth, bot allowlists, hosted Workflow recovery and the approved deployment target before rollout. Validate a physical microphone, background noise, interruption timing and mixed-language speech on target devices. A robotic speech fixture did not trigger a response. The isolated four-report demo uses a placeholder image and scripted model output.
+
+Review [security and retention](SECURITY.md) before processing real cases. Opting into narratives can expose personal details in free text. Anyone holding an active link can read its snapshot. Revocation cannot recall downloads. PDF pages are rasterized. Offline drafts exclude attachments and require manual submission. Facility listings need current source checks. No government connection, confirmed responder GPS, real dispatch or automatic emergency calling is implemented.

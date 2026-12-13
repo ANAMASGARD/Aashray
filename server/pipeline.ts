@@ -215,6 +215,10 @@ export async function consolidate(
       if (row.location.source === "telegram")
         q = { ...q, point: row.location.point };
     }
+    const [parent] = await rows<{ incident_id: string }>(
+      sql`select l.incident_id from report_followups f join incident_reports l on l.report_id=f.parent where f.report_id=${q.id}`,
+      t,
+    );
     const current = await candidates(q, t);
     const match = current.find(
       (c) => c.id === d?.candidateId && known.includes(c.id),
@@ -225,8 +229,9 @@ export async function consolidate(
         eligible(q, c) &&
         (c.summary === q.summary || c.similarity >= 0.96),
     );
-    const target =
-      d?.decision === "attach" && match && eligible(q, match)
+    const target = parent
+      ? { id: parent.incident_id, repeated: true }
+      : d?.decision === "attach" && match && eligible(q, match)
         ? match
         : !known.length && d?.decision === "create"
           ? raced
@@ -241,12 +246,11 @@ export async function consolidate(
       );
       const higher =
         urgency.options.indexOf(level) > urgency.options.indexOf(old.urgency);
-      const independent = !target.repeated && !r.duplicate;
       await rows(
-        sql`update incidents set urgency=${higher ? level : old.urgency},verification=case when ${independent} and verification='Unverified' then 'Corroborated' else verification end where id=${incident}`,
+        sql`update incidents set urgency=${higher ? level : old.urgency} where id=${incident}`,
         t,
       );
-      if (!independent)
+      if (!parent && (match?.media_match || match?.text_match))
         await rows(sql`update reports set duplicate=true where id=${q.id}`, t);
       if (higher) await record(t, incident, "Urgency increased");
     } else {
@@ -274,6 +278,63 @@ export async function consolidate(
       sql`insert into incident_reports(report_id,incident_id) values(${q.id},${incident})`,
       t,
     );
+    const result = parent
+      ? "Follow-up"
+      : target
+        ? "Attach"
+        : d?.decision === "link" && match
+          ? "Link"
+          : !d || d.decision !== "create"
+            ? "Review"
+            : "Create";
+    const reason = parent
+      ? "Bound to original submission by reporter and report identity."
+      : target === raced && target
+        ? "Eligible near-identical report appeared during analysis."
+        : target
+          ? "Proposed match passed location, time, category and content checks."
+          : !q.point
+            ? "No reliable pin. Association requires review."
+            : result === "Link"
+              ? "Kept separate with a possible relationship."
+              : result === "Review"
+                ? "No approved eligible association. Human review required."
+                : current.length
+                  ? "No eligible association proposed."
+                  : "No nearby candidate in the time window.";
+    const evidence = await one<{
+      provenance: { forwarded?: boolean };
+      duplicate: boolean;
+    }>(sql`select provenance,duplicate from reports where id=${q.id}`, t);
+    const inputs = {
+      proposal: d ?? undefined,
+      model: d ? settings().GEMINI_MODEL : undefined,
+      duplicate: evidence.duplicate,
+      forwarded: !!evidence.provenance.forwarded,
+      location: q.point ? "Point supplied" : "Unknown or imprecise",
+      seen: known,
+      candidates: current.map((c) => ({
+        id: c.id,
+        category: c.category,
+        meters: Math.round(c.meters),
+        minutes: Math.round(
+          Math.abs(
+            new Date(c.occurred).getTime() - new Date(q.occurred).getTime(),
+          ) / 60000,
+        ),
+        identity: c.identity_match,
+        media: c.media_match,
+        text: c.text_match,
+        compatible: c.category === q.category,
+        similarity: c.embedded ? c.similarity : null,
+        lexical: c.lexical,
+        eligible: eligible(q, c),
+      })),
+    };
+    await rows(
+      sql`insert into fusion_checks(report_id,incident_id,inputs,decision,reason) values(${q.id},${incident},${json(inputs)},${result},${reason})`,
+      t,
+    );
     if (d) await persist(t, q.id, "correlation", d);
     await record(
       t,
@@ -284,7 +345,7 @@ export async function consolidate(
       await notify(
         t,
         "review:" + q.id,
-        d?.decision === "review" || !d
+        result === "Review"
           ? "Admin review requested"
           : "Verification required",
         incident,
@@ -336,6 +397,21 @@ export async function summarize(id: string) {
       t,
     );
     await mark(id, "Complete", null, t);
+    if (
+      (
+        await rows(
+          sql`select parent from report_followups where report_id=${id}`,
+          t,
+        )
+      ).length
+    )
+      await notify(
+        t,
+        "assessed:" + id,
+        "Reporter update reassessed",
+        snapshot.id,
+        id,
+      );
   });
 }
 export async function stage(

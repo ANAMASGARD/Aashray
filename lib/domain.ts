@@ -1,6 +1,7 @@
 import { z } from "zod";
 export const colors = {
   Flood: "#e22e44",
+  Earthquake: "#bc68ff",
   "Road accident": "#edc717",
   "Infrastructure damage": "#c78912",
   "Medical emergency": "#216fec",
@@ -103,16 +104,15 @@ export const judgment = z.object({
 });
 export const responsePlan = z.object({
   summary: short,
+  hindiSummary: short,
   recommendedActions: items,
   adminNote: short,
 });
-export const analysis = draft
-  .extend(triage.shape)
-  .extend({
-    location,
-    verificationStatus: verification,
-    recommendedActions: items,
-  });
+export const analysis = draft.extend(triage.shape).extend({
+  location,
+  verificationStatus: verification,
+  recommendedActions: items,
+});
 export const dialogue = z.object({
   reply: short,
   language: z.enum(["hi-IN", "en-IN"]),
@@ -146,6 +146,19 @@ export const resource = z.object({
   url: z.url({ protocol: /^https$/ }).max(500),
   contact: z.string().trim().max(100),
   verified: z.boolean(),
+  availability: z
+    .enum([
+      "Confirmed available",
+      "Reportedly available",
+      "Confirmed unavailable",
+      "Unknown",
+    ])
+    .optional(),
+  authority: z.string().trim().max(140).optional(),
+  capacity: z.coerce.number().int().nonnegative().max(1e7).optional(),
+  accessibility: z.string().trim().max(300).optional(),
+  fresh_hours: z.coerce.number().int().min(1).max(8760).optional(),
+  confirm_check: z.boolean().optional(),
 });
 export const change = z.discriminatedUnion("action", [
   z.object({
@@ -167,6 +180,7 @@ export const change = z.discriminatedUnion("action", [
   z.object({ action: z.literal("assign"), staff: z.string().min(1).max(100) }),
   z.object({ action: z.literal("note"), note: short }),
   z.object({ action: z.literal("split"), report: z.uuid() }),
+  z.object({ action: z.enum(["link", "unlink"]), target: z.uuid() }),
   z.object({ action: z.literal("merge"), target: z.uuid() }),
 ]);
 export type Incident = {
@@ -187,6 +201,8 @@ export type Incident = {
 export type Resource = z.infer<typeof resource> & {
   id: string;
   distance?: number;
+  freshness?: string;
+  verified_at?: string;
 };
 export type Notice = {
   id: string;

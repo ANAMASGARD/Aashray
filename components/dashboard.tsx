@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { UserButton } from "@clerk/nextjs";
+import { UserButton, useAuth } from "@clerk/nextjs";
 import {
   QueryClient,
   QueryClientProvider,
@@ -11,8 +11,12 @@ import {
 import {
   LayoutDashboard,
   FileText,
-  Map,
-  RadioTower,
+  Globe2,
+  ArrowLeftRight,
+  Info,
+  LogIn,
+  CirclePlay,
+  Phone,
   Mic,
   Settings2,
   Activity,
@@ -27,6 +31,18 @@ import { toast, Toaster } from "sonner";
 import { Button } from "./ui/button";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarFooter,
+  SidebarProvider,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+  SidebarTrigger,
+  useSidebar,
+} from "./ui/sidebar";
 import { Brand } from "./brand";
 import { api, useData } from "./client";
 import {
@@ -38,25 +54,116 @@ import {
 } from "@/lib/domain";
 import { IncidentDetail, Reports, Resources } from "./records";
 import { Report } from "./report";
-const Voice = dynamic(() => import("./voice"), { ssr: false });
-const Atlas = dynamic(() => import("./atlas"), { ssr: false });
+const Voice = dynamic(() => import("./live-voice"), { ssr: false });
+const Atlas = dynamic(() => import("./atlas"), {
+  ssr: false,
+  loading: () => (
+    <div className="map-loading" role="status">
+      Loading rescue map…
+    </div>
+  ),
+});
 const reporter = [
-  ["", "Overview", LayoutDashboard],
+  ["", "Rescue map", Globe2],
   ["report", "New report", Plus],
   ["voice", "Voice assistant", Mic],
   ["incidents", "My incidents", FileText],
-  ["resources", "Nearby help", MapPin],
+  ["resources", "Directory", MapPin],
   ["notifications", "Updates", Bell],
 ] as const;
 const staff = [
-  ["", "Command center", RadioTower],
+  ["", "Incident map", Globe2],
+  ["overview", "Overview", LayoutDashboard],
   ["incidents", "Incidents", FileText],
-  ["map", "Live map", Map],
   ["notifications", "Alerts", Bell],
   ["resources", "Resources", MapPin],
   ["agents", "AI workflows", Activity],
   ["integrations", "Integrations", Plug],
 ] as const;
+
+function Navigation({
+  mode,
+  page,
+  admin,
+  unread,
+}: {
+  mode: string;
+  page: string;
+  admin: boolean;
+  unread?: number;
+}) {
+  const { setOpenMobile } = useSidebar();
+  const ops = mode === "admin",
+    guest = mode === "public";
+  function item(
+    href: string,
+    title: string,
+    Icon: typeof Globe2,
+    active = false,
+  ) {
+    return (
+      <SidebarMenuItem key={href}>
+        <SidebarMenuButton tooltip={title} asChild isActive={active}>
+          <Link
+            prefetch={false}
+            href={href}
+            aria-label={title}
+            aria-current={active ? "page" : undefined}
+            onClick={() => setOpenMobile(false)}
+          >
+            <Icon />
+            <span>{title}</span>
+            {href.endsWith("/notifications") && !!unread && (
+              <i className="unread" aria-label={unread + " unread"} />
+            )}
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  }
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <SidebarTrigger />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarMenu>
+          {(ops ? staff : reporter).map(([path, title, Icon]) =>
+            item(
+              guest && !path
+                ? "/"
+                : "/dashboard/" +
+                    (ops ? "admin" : "reporter") +
+                    (path ? "/" + path : ""),
+              title,
+              Icon,
+              mode !== "settings" && path === (page === "map" ? "" : page),
+            ),
+          )}
+        </SidebarMenu>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          {admin &&
+            item(
+              ops ? "/dashboard/reporter" : "/dashboard/admin",
+              ops ? "Reporter view" : "Admin view",
+              ArrowLeftRight,
+            )}
+          {guest
+            ? item("/demo", "Explore demo", CirclePlay)
+            : item(
+                "/dashboard/settings",
+                "Settings",
+                Settings2,
+                mode === "settings",
+              )}
+          {item("/about", "About Aashray", Info)}
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
 type Props = {
   mode: string;
   page: string;
@@ -78,16 +185,36 @@ export function Dashboard(p: Props) {
     </QueryClientProvider>
   );
 }
+function GuestAccount() {
+  const { isSignedIn } = useAuth();
+  return (
+    <Button asChild size="sm">
+      <Link prefetch={false} href="/dashboard">
+        {isSignedIn ? (
+          <>
+            <LayoutDashboard />
+            Dashboard
+          </>
+        ) : (
+          <>
+            <LogIn />
+            Sign in
+          </>
+        )}
+      </Link>
+    </Button>
+  );
+}
 function Shell({ mode, page, admin, id, user }: Props) {
   const ops = mode === "admin",
     base = "/dashboard/" + mode,
     links = ops ? staff : reporter;
   const client = useQueryClient(),
-    notices = useData<Notice[]>("notifications");
+    notices = useData<Notice[]>("notifications", mode !== "public");
   const ready = notices.isSuccess,
     latest = notices.data?.[0]?.id ?? "0";
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || mode === "public") return;
     const stream = new EventSource("/api/events?cursor=" + latest);
     stream.onmessage = (e) => {
       const n = JSON.parse(e.data);
@@ -102,102 +229,114 @@ function Shell({ mode, page, admin, id, user }: Props) {
       void client.invalidateQueries();
     };
     return () => stream.close();
-  }, [ready, latest, client]);
+  }, [ready, latest, client, mode]);
   const unread = notices.data?.[0]?.unread;
+  const guest = mode === "public";
+  const mapPage = mode !== "settings" && (!page || page === "map");
   const name =
     mode === "settings" ? "Preferences" : links.find(([p]) => p === page)?.[1];
   return (
-    <div className="workspace">
-      <aside>
-        <Brand />
-        <span className="kicker">{ops ? "Operations" : "Citizen portal"}</span>
-        <nav>
-          {links.map(([p, label, Icon]) => (
-            <Link
-              href={base + "/" + p}
-              key={p}
-              aria-current={
-                p === page && mode !== "settings" ? "page" : undefined
-              }
-            >
-              <Icon />
-              {label}
-              {p === "notifications" && !!unread && <Badge>{unread}</Badge>}
-            </Link>
-          ))}
-          <Link href="/dashboard/settings">
-            <Settings2 />
-            Settings
-          </Link>
-        </nav>
-        {admin && (
-          <Link
-            className="switch"
-            href={ops ? "/dashboard/reporter" : "/dashboard/admin"}
-          >
-            Switch to {ops ? "reporter" : "admin"} ↗
-          </Link>
-        )}
-      </aside>
-      <main>
-        <div className="bar">
-          <div className="actions">
-            <Link href="/dashboard">Dashboard</Link>
-            <ChevronRight size={15} />
-            {name}
+    <SidebarProvider defaultOpen={false} className="workspace">
+      <Navigation mode={mode} page={page} admin={admin} unread={unread} />
+      <main className="command">
+        <header className="command-bar">
+          <div>
+            <SidebarTrigger className="md:hidden" />
+            <Brand />
+            <span className="command-name">
+              {ops ? "Operations" : "Command Center"}
+            </span>
           </div>
-          <UserButton />
-        </div>
-        <div className="desk stack">
-          <div className="between">
-            <h2>{id ? "Incident details" : name}</h2>
-            {mode === "reporter" && page !== "report" && (
-              <Button asChild variant="destructive">
-                <Link href={base + "/report"}>
-                  <Plus />
-                  Report emergency
-                </Link>
-              </Button>
+          <div>
+            <a className="emergency" href="tel:112">
+              <Phone size={16} />
+              <span>Emergency</span> 112
+            </a>
+            {guest ? (
+              process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+                <GuestAccount />
+              ) : (
+                <Button size="sm" asChild>
+                  <Link href="/demo">Try demo</Link>
+                </Button>
+              )
+            ) : (
+              <UserButton />
             )}
           </div>
-          {!ops && (
-            <Alert>
-              <PhoneCall />
-              <AlertDescription>
-                <a href="tel:112">
-                  {emergency} भारत में आपातकाल के लिए 112 पर कॉल करें।
-                </a>
-              </AlertDescription>
-            </Alert>
-          )}
-          {mode === "settings" ? (
-            <Preferences admin={admin} user={user} />
-          ) : id ? (
-            <IncidentDetail id={id} ops={ops} />
-          ) : page === "report" ? (
-            <Report />
-          ) : page === "voice" ? (
-            <Voice user={user} />
-          ) : page === "resources" ? (
-            <Resources ops={ops} />
-          ) : page === "notifications" ? (
-            <Inbox notices={notices.data} base={base} />
-          ) : page === "integrations" ? (
-            <Services />
-          ) : page === "agents" ? (
-            <Runs />
-          ) : page === "map" ? (
-            <Atlas />
-          ) : (
-            <Overview
-              ops={ops}
-              full={page === "incidents"}
-              notices={notices.data}
-            />
-          )}
-        </div>
+        </header>
+        {mapPage ? (
+          <Atlas command={ops ? "admin" : guest ? "public" : "reporter"} />
+        ) : (
+          <div className="desk stack">
+            <div className="between">
+              <h2>{id ? "Incident details" : name}</h2>
+              {mode === "reporter" && page !== "report" && (
+                <Button asChild variant="destructive">
+                  <Link href={base + "/report"}>
+                    <Plus />
+                    Report emergency
+                  </Link>
+                </Button>
+              )}
+            </div>
+            {!ops && (
+              <Alert>
+                <PhoneCall />
+                <AlertDescription>
+                  <a href="tel:112">
+                    {emergency} भारत में आपातकाल के लिए 112 पर कॉल करें।
+                  </a>
+                </AlertDescription>
+              </Alert>
+            )}
+            {mode === "settings" ? (
+              <Preferences admin={admin} user={user} />
+            ) : id ? (
+              <IncidentDetail id={id} ops={ops} />
+            ) : page === "report" ? (
+              <Report user={user} />
+            ) : page === "voice" ? (
+              <Voice user={user} />
+            ) : page === "resources" ? (
+              <Resources ops={ops} />
+            ) : page === "notifications" ? (
+              <Inbox notices={notices.data} base={base} />
+            ) : page === "integrations" ? (
+              <Services />
+            ) : page === "agents" ? (
+              <Runs />
+            ) : (
+              <Overview
+                ops={ops}
+                full={page === "incidents"}
+                notices={notices.data}
+              />
+            )}
+          </div>
+        )}
+        {guest && (
+          <section className="desk stack mission">
+            <h1>From fragmented reports to trusted action.</h1>
+            <p>
+              Aashray transforms multilingual voice reports, photographs,
+              messages and community intelligence into explainable, auditable
+              emergency incident records that people and existing response
+              systems can act on.
+            </p>
+            <strong>
+              Collect → Understand → Correlate → Verify → Coordinate → Handoff
+            </strong>
+            <div className="actions">
+              <Button asChild variant="outline">
+                <Link href="/about">How it works</Link>
+              </Button>
+              <Link href="/demo">Try the simulated demo ↗</Link>
+            </div>
+          </section>
+        )}
       </main>
-    </div>
+    </SidebarProvider>
   );
 }
 function Preferences({ admin, user }: { admin: boolean; user: string }) {

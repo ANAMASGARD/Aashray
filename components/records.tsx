@@ -8,6 +8,8 @@ import Link from "next/link";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
+import { needFor, needs } from "@/lib/facilities";
+import { Casebook } from "./casebook";
 import { Pin, gps } from "./report";
 import { api, useData } from "./client";
 import {
@@ -79,12 +81,14 @@ export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
   const client = useQueryClient(),
     router = useRouter(),
     [busy, set] = useState(false);
+  const [showServices, showNearby] = useState(false);
   const [pin, move] = useState<Point>();
   const { data, error } = useData<Detail>("incidents/" + id);
   const staff = useData<{ id: string }[]>("admin/staff", ops),
     others = useData<Incident[]>("incidents", ops);
   if (!data) return <p>{error?.message ?? "Loading incident…"}</p>;
   const { incident: i, reports, timeline, notes, guidance } = data;
+  const need = needFor(i.category);
   async function act(action: string, extra: Record<string, unknown> = {}) {
     if (
       ["merge", "split", "approve", "reject", "resolve"].includes(action) &&
@@ -163,8 +167,34 @@ export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
           </Link>
         ))}
       </section>
+      <Casebook key={id} details={data} ops={ops} />
       {i.point ? (
-        <Atlas focus={i.point} incident={i} simulation={ops} />
+        <>
+          {!ops && need && (
+            <div className="panel between">
+              <div>
+                <h3>{needs[need].label}</h3>
+                <small>
+                  Search Mapbox near your report pin. Availability is
+                  unconfirmed.
+                </small>
+              </div>
+              <Button
+                aria-expanded={showServices}
+                onClick={() => showNearby(!showServices)}
+              >
+                {showServices ? "Hide nearby services" : "Find nearby services"}
+              </Button>
+            </div>
+          )}
+          <Atlas
+            key={showServices ? "search" : "detail"}
+            focus={i.point}
+            incident={i}
+            simulation={ops}
+            command={!ops && need && showServices ? "reporter" : undefined}
+          />
+        </>
       ) : (
         <small>Location pending</small>
       )}
@@ -256,6 +286,18 @@ export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
                 ))}
             </select>
             <Button variant="outline">Merge into incident</Button>
+            <Button
+              variant="outline"
+              formAction={(d) => act("link", { target: d.get("target") })}
+            >
+              Link related
+            </Button>
+            <Button
+              variant="outline"
+              formAction={(d) => act("unlink", { target: d.get("target") })}
+            >
+              Remove link
+            </Button>
           </form>
           <details>
             <summary>Audit log and internal notes</summary>
@@ -287,13 +329,11 @@ export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
           </div>
         ))}
       </section>
-      {!ops && (
-        <Resources
-          ops={false}
-          initial={i.point ?? undefined}
-          filter={i.category}
-        />
-      )}
+      <Resources
+        ops={false}
+        initial={i.point ?? undefined}
+        filter={i.category}
+      />
     </>
   );
 }
@@ -349,7 +389,7 @@ export function Resources({
         Distance does not establish availability, suitability or a safe route.
         Confirm before travelling.
       </small>
-      <Atlas picker focus={point} onPick={locate} resources={data.data ?? []} />
+      <Atlas focus={point} onPick={locate} resources={data.data ?? []} />
       {data.error?.message}
       {data.data?.map((x) => (
         <div key={x.id} className="panel between">
@@ -358,6 +398,17 @@ export function Resources({
             <small>
               {x.kind}{" "}
               {x.distance != null && "· " + Math.round(x.distance) + " m"}
+            </small>
+            <small>
+              {x.freshness} ·{" "}
+              {x.verified_at
+                ? new Date(x.verified_at).toLocaleString()
+                : "No recent check"}{" "}
+              {x.authority}{" "}
+              {x.freshness === "Confirmed available" &&
+                x.capacity != null &&
+                " · Capacity " + x.capacity}{" "}
+              {x.accessibility}
             </small>
             <a href={x.url}>Source ↗</a> · {x.contact}
           </div>
@@ -387,6 +438,8 @@ function ResourceEditor({
               categories: d.getAll("categories"),
               point,
               verified: d.has("verified"),
+              confirm_check: d.has("confirm_check"),
+              capacity: d.get("capacity") || undefined,
             },
             item ? "PATCH" : "POST",
           );
@@ -414,6 +467,46 @@ function ResourceEditor({
         placeholder="Published contact"
         defaultValue={item?.contact}
       />
+      <select
+        name="availability"
+        aria-label="Availability"
+        defaultValue={item?.availability ?? "Unknown"}
+      >
+        {resource.shape.availability.unwrap().options.map((v) => (
+          <option key={v}>{v}</option>
+        ))}
+      </select>
+      <Input
+        name="authority"
+        placeholder="Who verified this?"
+        defaultValue={item?.authority ?? ""}
+      />
+      <Input
+        name="capacity"
+        type="number"
+        min={0}
+        placeholder="Confirmed capacity, if known"
+        defaultValue={item?.capacity ?? ""}
+      />
+      <Input
+        name="accessibility"
+        placeholder="Accessibility information"
+        defaultValue={item?.accessibility ?? ""}
+      />
+      <label>
+        Information expires after (hours)
+        <Input
+          name="fresh_hours"
+          type="number"
+          min={1}
+          max={8760}
+          defaultValue={item?.fresh_hours ?? 24}
+        />
+      </label>
+      <label>
+        <input name="confirm_check" type="checkbox" /> I checked the published
+        source now. Without a fresh check, availability is unknown.
+      </label>
       <select name="kind" aria-label="Resource type" defaultValue={item?.kind}>
         {resource.shape.kind.options.map((c) => (
           <option key={c}>{c}</option>

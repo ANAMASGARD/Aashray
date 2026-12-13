@@ -101,7 +101,21 @@ export async function update(a: Actor, id: string, input: unknown) {
     const status = transitions[before.status][data.action];
     let kind = "",
       next = id;
-    if (data.action === "merge") {
+    if (data.action === "link" || data.action === "unlink") {
+      if (data.target === id) throw new Fault(400, "Choose another incident.");
+      await one(sql`select id from incidents where id=${data.target}`, t);
+      if (data.action === "link")
+        await rows(
+          sql`insert into incident_relations(incident_id,related,kind) values(${id},${data.target},'Related by reviewer') on conflict do nothing`,
+          t,
+        );
+      else
+        await rows(
+          sql`delete from incident_relations where ((incident_id=${id} and related=${data.target}) or (incident_id=${data.target} and related=${id})) and kind in ('Related by reviewer','Possible link • AI suggestion')`,
+          t,
+        );
+      kind = "Incident relationship reviewed";
+    } else if (data.action === "merge") {
       if (data.target === id)
         throw new Fault(400, "Choose a different incident.");
       await one(
@@ -168,6 +182,16 @@ export async function update(a: Actor, id: string, input: unknown) {
     }
     if (next !== id) {
       await rows(
+        sql`update incident_shares set revoked_at=now() where revoked_at is null and incident_id in (${id},${next})`,
+        t,
+      );
+      await rows(
+        sql`insert into audit_logs(actor,incident_id,action,detail) values(${a.id},${next},${data.action},${json({ from: id, data })})`,
+        t,
+      );
+    }
+    if (next !== id) {
+      await rows(
         sql`insert into incident_relations(incident_id,related,kind) values(${id},${next},${kind}) on conflict do nothing`,
         t,
       );
@@ -182,11 +206,21 @@ export async function update(a: Actor, id: string, input: unknown) {
 }
 export async function saveResource(a: Actor, body: unknown, id?: string) {
   if (!a.admin) throw new Fault(403, "Administrator required.");
+  if (!a.admin) throw new Fault(403, "Administrator required.");
   const r = resource.parse(body);
+  if (
+    (r.confirm_check || r.availability?.startsWith("Confirmed")) &&
+    (!r.verified || !r.authority)
+  )
+    throw new Fault(400, "Provide a verified source and checking authority.");
   return transaction(async (t) => {
-    const saved = await one(
+    const saved = await one<{ id: string }>(
       sql`insert into resources(id,name,kind,categories,point,url,contact,verified) values(${id ?? crypto.randomUUID()},${r.name},${r.kind},array(select jsonb_array_elements_text(${json(r.categories)})),${geo(r.point)},${r.url},${r.contact},${r.verified})
  on conflict(id) do update set name=excluded.name,kind=excluded.kind,categories=excluded.categories,point=excluded.point,url=excluded.url,contact=excluded.contact,verified=excluded.verified,updated_at=now() returning id`,
+      t,
+    );
+    await rows(
+      sql`update resources set availability=${r.availability ?? "Unknown"},authority=${r.authority ?? null},capacity=${r.capacity ?? null},accessibility=${r.accessibility ?? null},fresh_hours=${r.fresh_hours ?? 24},verified_at=${r.confirm_check && r.verified ? new Date() : null} where id=${saved.id}`,
       t,
     );
     await rows(

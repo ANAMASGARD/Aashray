@@ -18,12 +18,16 @@ export type Telegram = {
   sender: string;
   update: string;
   forwarded: boolean;
+  fileKey?: string;
+  forwardType?: string;
+  chatType?: string;
   file?: string;
 };
 export async function submit(
   data: ReportForm,
   user: string | null,
   tg?: Telegram,
+  reply?: { parent: string; request?: string; incident?: string },
 ) {
   return transaction(async (t) => {
     const key = tg
@@ -37,6 +41,15 @@ export async function submit(
       t,
     );
     if (prior) return { id: prior.id, duplicate: true };
+    if (reply) {
+      await lock(t, "incident-links");
+      await one(
+        sql`select r.id from reports r join incident_reports l on l.report_id=r.id where r.id=${reply.parent} and (${!reply.incident} or l.incident_id=${reply.incident ?? null})
+ and ((r.owner=${user} and ${!tg}) or (r.chat=${tg?.chat ?? null} and r.sender=${tg?.sender ?? null}))
+ and (${!reply.request} or exists(select 1 from clarifications where report_id=r.id and id=${reply.request ?? null}))`,
+        t,
+      );
+    }
     if (tg && !(await acceptUpdate(t, tg))) return { duplicate: true };
     const fingerprint = hash(
       data.text.toLowerCase().replace(/\s+/g, " ").trim() || key,
@@ -49,6 +62,27 @@ export async function submit(
       t,
     );
     const id = report.id;
+    await rows(
+      sql`update reports set provenance=${json({ observed: !!data.occurred, forwarded: tg?.forwarded, forwardType: tg?.forwardType, fileKey: tg?.fileKey, chatType: tg?.chatType, submittedLocation: data.location })} where id=${id}`,
+      t,
+    );
+    if (reply) {
+      await rows(
+        sql`insert into report_followups(report_id,parent,request) values(${id},${reply.parent},${reply.request ?? null})`,
+        t,
+      );
+      const parent = await one<{ incident_id: string }>(
+        sql`select incident_id from incident_reports where report_id=${reply.parent}`,
+        t,
+      );
+      await notify(
+        t,
+        "followup:" + id,
+        "Reporter update received",
+        parent.incident_id,
+        id,
+      );
+    }
     for (const f of data.evidence) {
       const result = await rows(
         sql`update report_evidence set report_id=${id} where id=${f} and owner=${user} and report_id is null returning id`,

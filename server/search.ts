@@ -11,6 +11,10 @@ export type Match = {
   lexical: number;
   occurred: Date;
   repeated: boolean;
+  identity_match?: boolean;
+  media_match?: boolean;
+  text_match?: boolean;
+  embedded?: boolean;
 };
 export type Query = {
   id: string;
@@ -28,6 +32,10 @@ export async function candidates(q: Query, t?: Tx) {
     p = geo(q.point);
   return rows<Match>(
     sql`select i.id,i.category,i.summary,i.occurred,ST_Distance(point,${p}) meters,
+ e.embedding is not null and ${q.vector !== null} as embedded,
+ exists(select 1 from incident_reports l join reports r on r.id=l.report_id join reports n on n.id=${q.id} where l.incident_id=i.id and (r.owner=n.owner or r.sender=n.sender)) identity_match,
+ exists(select 1 from incident_reports l join reports r on r.id=l.report_id join reports n on n.id=${q.id} where l.incident_id=i.id and r.fingerprint=n.fingerprint) text_match,
+ exists(select 1 from incident_reports l join report_evidence a on a.report_id=l.report_id join report_evidence b on a.hash=b.hash where l.incident_id=i.id and b.report_id=${q.id}) media_match,
  coalesce(1-(e.embedding <=> ${vector(q.vector)}),0) similarity,
  ts_rank(to_tsvector('simple',summary),plainto_tsquery('simple',${q.summary})) lexical,
  exists(select 1 from incident_reports l join reports r on r.id=l.report_id join reports n on n.id=${q.id}
@@ -64,6 +72,6 @@ export async function directory(
 ) {
   const p = geo(point);
   return rows(
-    sql`select id,name,kind,contact,url,verified,categories,${coords(sql`point`)} point,ST_Distance(point,${p}) distance from resources where (${admin} or verified) and (${!category || category === "Unknown"} or ${category} = any(categories)) and (${!point} or point is null or ST_DWithin(point,${p},50000)) order by distance nulls first,name limit 100 offset ${offset}`,
+    sql`select id,name,kind,contact,url,verified,categories,availability,verified_at,authority,capacity,accessibility,fresh_hours,case when not verified or verified_at is null then 'Unknown' when verified_at+fresh_hours*interval '1 hour'<=now() then 'Stale' else availability end freshness,${coords(sql`point`)} point,ST_Distance(point,${p}) distance from resources where (${admin} or verified) and (${!category || category === "Unknown"} or ${category} = any(categories)) and (${!point} or point is null or ST_DWithin(point,${p},50000)) order by distance nulls first,name limit 100 offset ${offset}`,
   );
 }

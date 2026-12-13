@@ -15,6 +15,13 @@
       "when": 1797150510042,
       "tag": "0001_response",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797158103765,
+      "tag": "0002_trust",
+      "breakpoints": true
     }
   ]
 }
