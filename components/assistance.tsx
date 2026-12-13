@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { SignInButton } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
@@ -17,12 +18,20 @@ import {
   Navigation,
   RadioTower,
 } from "lucide-react";
-import { toast } from "sonner";
+
 import { api } from "./client";
-import { gps } from "./report";
+import { gps } from "./gps";
 import { Button } from "./ui/button";
 import { needs, nearby, type Need, type Facility } from "@/lib/facilities";
 import type { Point, Resource } from "@/lib/domain";
+
+const LiveVoice = dynamic(() => import("./live-voice"), {
+  ssr: false,
+  loading: () => <p role="status">Opening Gemini Live…</p>,
+});
+const Report = dynamic(() => import("./report").then((m) => m.Report), {
+  loading: () => <p role="status">Opening draft…</p>,
+});
 
 const icons = {
   hospital: HeartPulse,
@@ -39,6 +48,7 @@ export function useAssistance(
   const [point, locate] = useState<Point | undefined>(initialPoint);
   const [need, select] = useState<Need | undefined>(initialNeed);
   const [chosen, choose] = useState<Facility>();
+  const [accuracyMeters, setAccuracy] = useState<number>();
   const [source, sourceIs] = useState<"gps" | "manual">("manual");
   const query = useQuery({
     queryKey: ["services", need, point, signedIn],
@@ -98,8 +108,13 @@ export function useAssistance(
       };
     },
   });
-  function pin(p: Point, source: "gps" | "manual" = "manual") {
+  function pin(
+    p: Point,
+    source: "gps" | "manual" = "manual",
+    accuracy?: number,
+  ) {
     locate(p);
+    setAccuracy(accuracy);
     sourceIs(source);
     choose(undefined);
   }
@@ -108,16 +123,23 @@ export function useAssistance(
     choose(undefined);
   }
   function locateMe() {
-    gps((p) => pin(p, "gps"));
+    gps((p, accuracy) => pin(p, "gps", accuracy));
   }
   return {
     signedIn,
+    accuracyMeters,
     point,
     source,
     need,
     chosen,
     choose,
     pin,
+    clearPin: () => {
+      locate(undefined);
+      setAccuracy(undefined);
+      choose(undefined);
+      sourceIs("manual");
+    },
     change,
     locateMe,
     query,
@@ -126,7 +148,13 @@ export function useAssistance(
 }
 export type Assistance = ReturnType<typeof useAssistance>;
 
-export function AssistancePanel({ help }: { help: Assistance }) {
+export function AssistancePanel({
+  help,
+  user,
+}: {
+  help: Assistance;
+  user?: string;
+}) {
   const {
     need,
     point,
@@ -139,25 +167,70 @@ export function AssistancePanel({ help }: { help: Assistance }) {
     source,
   } = help;
   const [story, write] = useState("");
-  const router = useRouter();
-  function review() {
-    try {
-      sessionStorage.setItem(
-        "aashray.review",
-        JSON.stringify({
-          text: story,
-          point,
-          source,
-          expires: Date.now() + 600000,
-        }),
-      );
-    } catch {
-      return toast.error(
-        "Browser storage unavailable. Open New report to enter details.",
-      );
-    }
-    router.push("/dashboard/reporter/report");
+  const [mode, show] = useState<"services" | "voice" | "review" | "saved">(
+    "services",
+  );
+  function saved() {
+    show("saved");
+    write("");
   }
+  if (mode !== "services")
+    return (
+      <section
+        className="assistance inline-intake"
+        aria-label="Report an incident"
+      >
+        <div className="inline-heading">
+          <button className="back-needs" onClick={() => show("services")}>
+            <ArrowLeft size={17} />
+            Back to services
+          </button>
+          <h1>
+            {mode === "review"
+              ? "Review report"
+              : mode === "saved"
+                ? "Report received"
+                : "Voice report"}
+          </h1>
+        </div>
+        <div className="intake-scroll stack" key={mode}>
+          {mode === "saved" ? (
+            <>
+              <p role="status">
+                Saved for review. No dispatch has been confirmed.
+              </p>
+              <Button asChild>
+                <Link href="/dashboard/reporter/incidents">My incidents</Link>
+              </Button>
+            </>
+          ) : !user ? (
+            <>
+              <p>
+                Sign in to keep your report private. Your microphone stays off
+                until you start.
+              </p>
+              {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+                <SignInButton mode="modal">
+                  <Button>Sign in to continue</Button>
+                </SignInButton>
+              ) : (
+                <Link href="/demo">Try the simulated demo</Link>
+              )}
+            </>
+          ) : mode === "voice" ? (
+            <LiveVoice user={user} autoStart map={help} onSaved={saved} />
+          ) : (
+            <Report
+              user={user}
+              initial={story}
+              map={help}
+              submitted={saved}
+              source="web"
+            />
+          )}
+        </div>
+      </section>
+    );
   return (
     <section className="assistance">
       <div className="service-body">
@@ -253,11 +326,7 @@ export function AssistancePanel({ help }: { help: Assistance }) {
               <span className="pulse-mark">
                 <RadioTower strokeWidth={2.2} />
               </span>
-              {help.signedIn ? (
-                <h1>How can we help?</h1>
-              ) : (
-                <h2>How can we help?</h2>
-              )}
+              <h1>How can we help?</h1>
               <p>
                 Find nearby services or report an emergency by voice or text.
               </p>
@@ -290,16 +359,8 @@ export function AssistancePanel({ help }: { help: Assistance }) {
         )}
       </div>
       <div className="composer">
-        <Button asChild variant="destructive" size="lg">
-          <Link
-            href="/dashboard/reporter/voice"
-            onClick={() =>
-              sessionStorage.setItem("aashray.live", String(Date.now()))
-            }
-          >
-            <Mic />
-            Start voice report
-          </Link>
+        <Button variant="destructive" size="lg" onClick={() => show("voice")}>
+          <Mic /> Start voice report
         </Button>
         <div className="story">
           <textarea
@@ -309,7 +370,11 @@ export function AssistancePanel({ help }: { help: Assistance }) {
             value={story}
             onChange={(e) => write(e.target.value)}
           />
-          <Button size="sm" disabled={!story.trim()} onClick={review}>
+          <Button
+            size="sm"
+            disabled={!story.trim()}
+            onClick={() => show("review")}
+          >
             Review <ArrowRight />
           </Button>
         </div>

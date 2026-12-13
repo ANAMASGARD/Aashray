@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import dynamic from "next/dynamic";
+import Atlas from "./atlas";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -10,7 +10,8 @@ import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { needFor, needs } from "@/lib/facilities";
 import { Casebook } from "./casebook";
-import { Pin, gps } from "./report";
+import { Pin } from "./report";
+import { gps } from "./gps";
 import { api, useData } from "./client";
 import {
   category,
@@ -23,7 +24,6 @@ import {
   type Detail,
   type Point,
 } from "@/lib/domain";
-const Atlas = dynamic(() => import("./atlas"), { ssr: false });
 export function Reports({
   reports,
   split,
@@ -77,7 +77,15 @@ export function Reports({
     </details>
   ));
 }
-export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
+export function IncidentDetail({
+  id,
+  ops,
+  user,
+}: {
+  id: string;
+  ops: boolean;
+  user: string;
+}) {
   const client = useQueryClient(),
     router = useRouter(),
     [busy, set] = useState(false);
@@ -190,6 +198,7 @@ export function IncidentDetail({ id, ops }: { id: string; ops: boolean }) {
           <Atlas
             key={showServices ? "search" : "detail"}
             focus={i.point}
+            user={user}
             incident={i}
             simulation={ops}
             command={!ops && need && showServices ? "reporter" : undefined}
@@ -356,65 +365,72 @@ export function Resources({
       (point ? "&point=" + point.join(",") : ""),
   );
   return (
-    <section className="stack">
-      <div className="actions">
-        <select
-          aria-label="Filter resources"
-          value={cat}
-          onChange={(e) => set(e.target.value)}
-        >
-          {category.options.map((c) => (
-            <option key={c} value={c}>
-              {c === "Unknown" ? "All categories" : c}
-            </option>
-          ))}
-        </select>
-        {ops ? (
-          <Button onClick={() => choose(null)}>New resource</Button>
-        ) : (
-          <Button onClick={() => gps((p) => locate(p))}>Find near me</Button>
-        )}
-      </div>
-      {ops && edit !== undefined && (
-        <ResourceEditor
-          key={edit?.id ?? "new"}
-          item={edit}
-          close={() => {
-            choose(undefined);
-            void data.refetch();
-          }}
-        />
-      )}
-      <small>
-        Distance does not establish availability, suitability or a safe route.
-        Confirm before travelling.
-      </small>
-      <Atlas focus={point} onPick={locate} resources={data.data ?? []} />
-      {data.error?.message}
-      {data.data?.map((x) => (
-        <div key={x.id} className="panel between">
-          <div>
-            <b>{x.name}</b> {x.verified ? "" : "• Hidden"}
-            <small>
-              {x.kind}{" "}
-              {x.distance != null && "· " + Math.round(x.distance) + " m"}
-            </small>
-            <small>
-              {x.freshness} ·{" "}
-              {x.verified_at
-                ? new Date(x.verified_at).toLocaleString()
-                : "No recent check"}{" "}
-              {x.authority}{" "}
-              {x.freshness === "Confirmed available" &&
-                x.capacity != null &&
-                " · Capacity " + x.capacity}{" "}
-              {x.accessibility}
-            </small>
-            <a href={x.url}>Source ↗</a> · {x.contact}
-          </div>
-          {ops && <Button onClick={() => choose(x)}>Edit</Button>}
+    <section className="mapped-page directory">
+      <div className="stack directory-column">
+        <h2>Find services</h2>
+        <div className="actions">
+          <select
+            aria-label="Filter resources"
+            value={cat}
+            onChange={(e) => set(e.target.value)}
+          >
+            {category.options.map((c) => (
+              <option key={c} value={c}>
+                {c === "Unknown" ? "All categories" : c}
+              </option>
+            ))}
+          </select>
+          {ops ? (
+            <Button onClick={() => choose(null)}>New resource</Button>
+          ) : (
+            <Button onClick={() => gps((p) => locate(p))}>Find near me</Button>
+          )}
         </div>
-      ))}
+        {ops && edit !== undefined && (
+          <ResourceEditor
+            key={edit?.id ?? "new"}
+            item={edit}
+            close={() => {
+              choose(undefined);
+              void data.refetch();
+            }}
+          />
+        )}
+        <small>Check availability and route safety before travelling.</small>
+        {data.error && <p role="alert">{data.error.message}</p>}
+        {data.isPending && <p role="status">Finding resources…</p>}
+        {data.data?.length === 0 && (
+          <p role="status">
+            No verified listings for this selection. Change the category or
+            location.
+          </p>
+        )}
+        {data.data?.map((x) => (
+          <div key={x.id} className="panel between">
+            <div>
+              <b>{x.name}</b> {x.verified ? "" : "• Hidden"}
+              <small>
+                {x.kind}{" "}
+                {x.distance != null && "· " + Math.round(x.distance) + " m"}
+              </small>
+              <small>
+                {x.freshness} ·{" "}
+                {x.verified_at
+                  ? new Date(x.verified_at).toLocaleString()
+                  : "No recent check"}{" "}
+                {x.authority}{" "}
+                {x.freshness === "Confirmed available" &&
+                  x.capacity != null &&
+                  " · Capacity " + x.capacity}{" "}
+                {x.accessibility}
+              </small>
+              <a href={x.url}>Source ↗</a> · {x.contact}
+            </div>
+            {ops && <Button onClick={() => choose(x)}>Edit</Button>}
+          </div>
+        ))}
+      </div>
+      <Atlas focus={point} onPick={locate} resources={data.data ?? []} />
     </section>
   );
 }

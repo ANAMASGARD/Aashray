@@ -74,9 +74,15 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await context.addCookies([cookie(user)]);
   await page.goto("/dashboard");
   await expect(page.getByText("Start voice report")).toBeVisible();
+  const reporterMap = page.url();
+  await page.getByRole("button", { name: "Start voice report" }).click();
+  await expect(page.getByText("Gemini Live", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(reporterMap);
+  await page.getByRole("button", { name: "Back to services" }).click();
   await page.getByLabel("Emergency report").fill("Test draft");
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.locator("#story")).toHaveValue("Test draft");
+  await expect(page).toHaveURL(reporterMap);
   await context.setOffline(true);
   await page.getByRole("button", { name: "Save locally" }).click();
   await expect(

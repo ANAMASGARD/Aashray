@@ -4,6 +4,24 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // The idle development badge covers the bottom-left navigation button.
   devIndicators: false,
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value:
+              "microphone=(self), geolocation=(self), camera=(), payment=()",
+          },
+        ],
+      },
+    ];
+  },
   // Preserve the request origin for Clerk rewrites on IPv4 loopback.
   skipProxyUrlNormalize: true,
   serverExternalPackages: [

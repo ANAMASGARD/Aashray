@@ -29,7 +29,7 @@ export async function api<T>(...args: Parameters<typeof request>): Promise<T> {
 export function useData<T>(path: string, enabled = true) {
   return useQuery({
     queryKey: [path],
-    queryFn: () => api<T>(path),
+    queryFn: ({ signal }) => api<T>(path, undefined, "GET", signal),
     enabled,
     refetchInterval: 20000,
   });

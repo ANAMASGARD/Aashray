@@ -21,7 +21,7 @@ Daily maintenance deletes orphan uploads after one day, evidence after 30 days i
 
 Read [the packet threat model](SHARING.md) before enabling sharing. Public readers see only pre-approved snapshots. Review visibility follows the current report link, including after a merge or split. Staff-only decisions, comments and relationship targets do not appear in citizen dossiers. Telegram groups are visible to participants. Group prompts use predefined questions and replies are matched to the outgoing prompt, original sender and allowlisted chat.
 
-IndexedDB saves an account-keyed text and location draft only on request. Device storage is not encrypted by Aashray. Delete local copies on shared devices. Map-to-form draft transfer uses temporary session storage. Live transcripts stay in the current page until cleared or discarded. Do not capture production traces or browser storage in support requests.
+IndexedDB saves an account-keyed text and location draft only on request. Device storage is not encrypted by Aashray. Delete local copies on shared devices. Inline report drafts and pins remain in component state until explicitly saved, submitted or discarded. Live transcripts stay in the current page until cleared or discarded. Do not capture production traces or browser storage in support requests.
 
 ## Operational limits
 

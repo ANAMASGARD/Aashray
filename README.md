@@ -32,7 +32,7 @@ Try the map at [localhost:3000](http://localhost:3000) with a browser Mapbox tok
 
 ## Talk to Aashray
 
-Choose **Start voice report** and sign in if prompted. On the voice screen, select **Start Gemini Live** if the microphone has not started. Speak in Hindi, English or both. Interrupt to correct details, end the conversation and review the transcript. Only **Confirm and submit report** creates a case submission. Audio is sent to Google during the call. The turn-based alternative uses Gnani for speech and Gemini for dialogue.
+Choose **Start voice report** and sign in if prompted. The assistant opens in the same panel beside the map. Allow microphone access. You can also choose **Review** under a typed message, then edit your draft and pin without leaving the map. Speak in Hindi, English or both. Interrupt to correct details, end the conversation and review the transcript. Only **Confirm and submit report** creates a case submission. Audio is sent to Google during the call. The turn-based alternative uses Gnani for speech and Gemini for dialogue.
 
 ## Review a case
 

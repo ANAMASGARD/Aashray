@@ -39,10 +39,23 @@ const examples = [
     count: 1,
   },
 ];
-export function City({ progress = -1 }: { progress?: number }) {
-  const [i, set] = useState(0),
+export function City({
+  progress = -1,
+  selected,
+  onSelect,
+  reportCount,
+}: {
+  progress?: number;
+  selected?: number;
+  onSelect?: (index: number) => void;
+  reportCount?: number;
+}) {
+  const [local, setLocal] = useState(0),
     [zoom, scale] = useState(false);
+  const i = selected ?? local;
+  const set = onSelect ?? setLocal;
   const active = examples[i];
+  const count = reportCount ?? active.count;
   return (
     <MotionConfig reducedMotion="user">
       <div className="city">
@@ -69,6 +82,8 @@ export function City({ progress = -1 }: { progress?: number }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             className="map-tag"
+            aria-live="polite"
+            aria-atomic="true"
             style={{
               left: Math.min(active.x, 64) + "%",
               bottom: 103 - active.y + "%",
@@ -76,7 +91,7 @@ export function City({ progress = -1 }: { progress?: number }) {
           >
             <strong>{active.category}</strong>
             <small>
-              {active.area} · {active.count} report{active.count > 1 ? "s" : ""}
+              {active.area} · {count} report{count > 1 ? "s" : ""}
             </small>
           </motion.div>
           {progress >= 0 && (
@@ -111,6 +126,7 @@ export function City({ progress = -1 }: { progress?: number }) {
         <button
           className="layer"
           aria-label="Toggle city detail"
+          aria-pressed={zoom}
           onClick={() => scale(!zoom)}
         >
           <Layers size={19} />

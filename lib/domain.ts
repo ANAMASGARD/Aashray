@@ -125,8 +125,19 @@ export const official =
   "https://www.mha.gov.in/emergency-response-support-system-erss";
 export const critical = (u: string) => ["High", "Critical"].includes(u);
 export function preliminary(text: string) {
-  return /trapped|unconscious|drown|not breathing|bleeding|collapse|on fire|फँस|फंस|बेहोश|आग|सांस|डूब|bachao/i.test(
-    text,
+  // A rapid flag for a reviewer while the full Gemini assessment runs.
+  // Avoid reading "आगे" (ahead) or "आगरा" (Agra) as a fire.
+  const message = text.normalize("NFKC");
+  return (
+    /\b(?:trapped|unconscious|drown(?:ing|ed)?|not breathing|bleeding|collaps(?:e|ed|ing)|on fire|bachao|phas[aei]|fans[aei])\b/i.test(
+      message,
+    ) ||
+    /\b(?:children|kids|people|person|family|students?)\s+(?:are |is )?(?:stuck|stranded)\b/i.test(
+      message,
+    ) ||
+    /फ[ँं]स|बेहोश|साँस|सांस|डूब|बचाओ|(?:^|[^\p{L}\p{M}])आग(?![\p{L}\p{M}])/u.test(
+      message,
+    )
   );
 }
 export const resource = z.object({

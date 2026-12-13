@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
 import { api, request, useData } from "./client";
 import { Report } from "./report";
+import type { Assistance } from "./assistance";
 import type { ReportForm } from "@/lib/domain";
 
 export async function wav(file: Blob) {
@@ -46,7 +47,15 @@ type Turn = {
   category?: ReportForm["category"];
   language?: string;
 };
-export default function Voice({ user }: { user: string }) {
+export default function Voice({
+  user,
+  map,
+  onSaved,
+}: {
+  user: string;
+  map?: Assistance;
+  onSaved?: () => void;
+}) {
   const key = "aashray.voice." + user;
   const [session, setSession] = useState(
     () => localStorage.getItem(key) ?? crypto.randomUUID(),
@@ -341,7 +350,12 @@ export default function Voice({ user }: { user: string }) {
           key={draft?.draft ?? text}
           initial={draft?.draft ?? text}
           category={draft?.category}
-          submitted={reset}
+          user={user}
+          map={map}
+          submitted={() => {
+            reset();
+            onSaved?.();
+          }}
         />
       )}
     </>

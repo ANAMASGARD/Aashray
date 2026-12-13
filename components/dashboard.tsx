@@ -25,11 +25,9 @@ import {
   Plug,
   Plus,
   ChevronRight,
-  PhoneCall,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "./ui/button";
-import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import {
   Sidebar,
@@ -50,19 +48,17 @@ import {
   type Incident,
   type Original,
   critical,
-  emergency,
 } from "@/lib/domain";
-import { IncidentDetail, Reports, Resources } from "./records";
-import { Report } from "./report";
+import Atlas from "./atlas";
+
+const IncidentDetail = dynamic(() =>
+  import("./records").then((m) => m.IncidentDetail),
+);
+const Reports = dynamic(() => import("./records").then((m) => m.Reports));
+const Resources = dynamic(() => import("./records").then((m) => m.Resources));
+const Report = dynamic(() => import("./report").then((m) => m.Report));
 const Voice = dynamic(() => import("./live-voice"), { ssr: false });
-const Atlas = dynamic(() => import("./atlas"), {
-  ssr: false,
-  loading: () => (
-    <div className="map-loading" role="status">
-      Loading rescue map…
-    </div>
-  ),
-});
+
 const reporter = [
   ["", "Rescue map", Globe2],
   ["report", "New report", Plus],
@@ -180,10 +176,18 @@ export function Dashboard(p: Props) {
   );
   return (
     <QueryClientProvider client={client}>
-      <Shell {...p} />
+      {p.mode === "public" && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+        <PublicShell {...p} />
+      ) : (
+        <Shell {...p} />
+      )}
       <Toaster richColors />
     </QueryClientProvider>
   );
+}
+function PublicShell(props: Props) {
+  const { userId } = useAuth();
+  return <Shell {...props} user={userId ?? ""} />;
 }
 function GuestAccount() {
   const { isSignedIn } = useAuth();
@@ -237,14 +241,23 @@ function Shell({ mode, page, admin, id, user }: Props) {
     mode === "settings" ? "Preferences" : links.find(([p]) => p === page)?.[1];
   return (
     <SidebarProvider defaultOpen={false} className="workspace">
+      <a className="skip-nav" href="#main-content">
+        Skip to main content
+      </a>
       <Navigation mode={mode} page={page} admin={admin} unread={unread} />
-      <main className="command">
+      <main className="command" id="main-content" tabIndex={-1}>
         <header className="command-bar">
           <div>
             <SidebarTrigger className="md:hidden" />
             <Brand />
             <span className="command-name">
-              {ops ? "Operations" : "Command Center"}
+              {mapPage
+                ? ops
+                  ? "Operations"
+                  : "Command Center"
+                : id
+                  ? "Incident details"
+                  : name}
             </span>
           </div>
           <div>
@@ -266,34 +279,17 @@ function Shell({ mode, page, admin, id, user }: Props) {
           </div>
         </header>
         {mapPage ? (
-          <Atlas command={ops ? "admin" : guest ? "public" : "reporter"} />
+          <Atlas
+            user={user}
+            command={ops ? "admin" : guest ? "public" : "reporter"}
+          />
         ) : (
-          <div className="desk stack">
-            <div className="between">
-              <h2>{id ? "Incident details" : name}</h2>
-              {mode === "reporter" && page !== "report" && (
-                <Button asChild variant="destructive">
-                  <Link href={base + "/report"}>
-                    <Plus />
-                    Report emergency
-                  </Link>
-                </Button>
-              )}
-            </div>
-            {!ops && (
-              <Alert>
-                <PhoneCall />
-                <AlertDescription>
-                  <a href="tel:112">
-                    {emergency} भारत में आपातकाल के लिए 112 पर कॉल करें।
-                  </a>
-                </AlertDescription>
-              </Alert>
-            )}
+          <div className="desk stack page-body">
+            <h1 className="sr-only">{id ? "Incident details" : name}</h1>
             {mode === "settings" ? (
               <Preferences admin={admin} user={user} />
             ) : id ? (
-              <IncidentDetail id={id} ops={ops} />
+              <IncidentDetail id={id} ops={ops} user={user} />
             ) : page === "report" ? (
               <Report user={user} />
             ) : page === "voice" ? (
@@ -317,7 +313,7 @@ function Shell({ mode, page, admin, id, user }: Props) {
         )}
         {guest && (
           <section className="desk stack mission">
-            <h1>From fragmented reports to trusted action.</h1>
+            <h2>From fragmented reports to trusted action.</h2>
             <p>
               Aashray transforms multilingual voice reports, photographs,
               messages and community intelligence into explainable, auditable

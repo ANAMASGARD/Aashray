@@ -2,7 +2,7 @@
 
 ## Gemini Live
 
-The default experience uses [Google Live](https://ai.google.dev/gemini-api/docs/live) from the authenticated voice page. Use HTTPS or localhost and allow microphone access. Only `GOOGLE_API_KEY` is required for Live. `GEMINI_LIVE_MODEL` defaults to `gemini-3.8-live`. An optional override must support native speech and ephemeral authorization.
+The default experience uses [Google Live](https://ai.google.dev/gemini-api/docs/live) in the reporting panel beside the globe. **Start voice report** opens the conversation in place. The standalone voice page also remains available from the sidebar. Use HTTPS or localhost and allow microphone access. Only `GOOGLE_API_KEY` is required for Live. `GEMINI_LIVE_MODEL` defaults to `gemini-3.8-live`. An optional override must support native speech and ephemeral authorization.
 
 `POST /api/voice/live` checks Clerk identity and rate limits. The server issues a [single-use, model-constrained token](https://ai.google.dev/gemini-api/docs/ephemeral-tokens). The browser must connect within one minute. The credential expires after ten minutes. Local capture stops at nine minutes. Do not log network traces containing tokens.
 

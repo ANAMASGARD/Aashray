@@ -4,6 +4,7 @@ import { Mic, MicOff, PhoneOff, Radio, Volume2 } from "lucide-react";
 import type { Session, LiveServerMessage } from "@google/genai";
 import { api } from "./client";
 import { Report } from "./report";
+import type { Assistance } from "./assistance";
 import { Button } from "./ui/button";
 import Voice from "./voice";
 
@@ -205,7 +206,19 @@ function conversation(
   };
 }
 
-export default function LiveVoice({ user }: { user: string }) {
+export default function LiveVoice({
+  user,
+  autoStart = false,
+  map,
+  onSaved,
+  onTranscript,
+}: {
+  user: string;
+  autoStart?: boolean;
+  map?: Assistance;
+  onSaved?: () => void;
+  onTranscript?: (text: string) => void;
+}) {
   const [fallback, switchMode] = useState(false),
     [state, phase] = useState("Ready"),
     [muted, mute] = useState(false),
@@ -240,11 +253,7 @@ export default function LiveVoice({ user }: { user: string }) {
     }
   }
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const clicked = Number(sessionStorage.getItem("aashray.live"));
-      sessionStorage.removeItem("aashray.live");
-      if (clicked > Date.now() - 45000) start();
-    }, 0);
+    const timer = autoStart ? setTimeout(start, 0) : undefined;
     const stop = () => control.current?.close();
     window.addEventListener("pagehide", stop);
     return () => {
@@ -252,14 +261,14 @@ export default function LiveVoice({ user }: { user: string }) {
       window.removeEventListener("pagehide", stop);
       stop();
     };
-  }, []);
+  }, [autoStart]);
   if (fallback)
     return (
       <>
         <Button variant="outline" onClick={() => switchMode(false)}>
           Use Gemini Live
         </Button>
-        <Voice user={user} />
+        <Voice user={user} map={map} onSaved={onSaved} />
       </>
     );
   const transcript = turns
@@ -268,7 +277,7 @@ export default function LiveVoice({ user }: { user: string }) {
     .join("\n");
   return (
     <>
-      <section className="panel stack live-panel">
+      <section hidden={!!draft} className="panel stack live-panel">
         <div className="between">
           <h3>Gemini Live</h3>
           <b role="status">{muted && active ? "Mic muted" : state}</b>
@@ -319,7 +328,7 @@ export default function LiveVoice({ user }: { user: string }) {
               </Button>
             </>
           )}
-          {!active && (
+          {!active && !onTranscript && (
             <Button variant="outline" onClick={() => switchMode(true)}>
               Use turn-based voice
             </Button>
@@ -329,12 +338,17 @@ export default function LiveVoice({ user }: { user: string }) {
         {turns.map((t, i) => (
           <div className="record" key={i}>
             <b>{t.speaker}</b>
-            <p>{t.text}</p>
+            <p lang={/[\u0900-\u097F]/.test(t.text) ? "hi" : "en"}>{t.text}</p>
           </div>
         ))}
         {!active && turns.length > 0 && (
           <div className="actions">
-            <Button disabled={!transcript} onClick={() => review(transcript)}>
+            <Button
+              disabled={!transcript}
+              onClick={() =>
+                onTranscript ? onTranscript(transcript) : review(transcript)
+              }
+            >
               Review report draft
             </Button>
             <Button
@@ -350,14 +364,22 @@ export default function LiveVoice({ user }: { user: string }) {
         )}
       </section>
       {draft && (
-        <Report
-          key={draft}
-          initial={draft}
-          submitted={() => {
-            set([]);
-            review(undefined);
-          }}
-        />
+        <>
+          <Button variant="outline" onClick={() => review(undefined)}>
+            Back to transcript
+          </Button>
+          <Report
+            key={draft}
+            user={user}
+            map={map}
+            initial={draft}
+            submitted={() => {
+              onSaved?.();
+              set([]);
+              review(undefined);
+            }}
+          />
+        </>
       )}
     </>
   );

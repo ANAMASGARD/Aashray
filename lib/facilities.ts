@@ -133,5 +133,10 @@ export function nearby(
       model: needs[need].model,
     });
   }
-  return places.sort((a, b) => a.km - b.km).slice(0, 8);
+  // Deduplicate first so a second Mapbox listing cannot reintroduce a
+  // facility the directory currently marks as unavailable.
+  return places
+    .filter((place) => place.freshness !== "Confirmed unavailable")
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 8);
 }

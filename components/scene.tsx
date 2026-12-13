@@ -28,6 +28,12 @@ export const satellite =
     ? "mapbox://styles/mapbox/satellite-streets-v12"
     : configured;
 type Camera = RefObject<MapRef | null>;
+// A Mercator world is 512px across at zoom zero. Its globe diameter is
+// roughly world size / pi. Reserve extra room for atmosphere and controls.
+export function globeZoom(width: number, height: number, controls: boolean) {
+  const space = Math.min(width * 0.88, height * (controls ? 0.76 : 0.85));
+  return Math.max(-1, Math.log2((Math.max(space, 1) * Math.PI) / 512));
+}
 export function prepare(m: MapRef, models: string[]) {
   const map = m.getMap();
   map.setFog({
@@ -105,7 +111,11 @@ export function MapTools({
           onClick={() =>
             camera.current?.flyTo({
               center: [78, 22],
-              zoom: 1.55,
+              zoom: globeZoom(
+                camera.current.getContainer().clientWidth,
+                camera.current.getContainer().clientHeight,
+                true,
+              ),
               bearing: 0,
               pitch: 0,
               duration: 1350,
@@ -358,7 +368,7 @@ export function Arrival({
       );
       set(path);
       move(0);
-      play(true);
+      play(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     } catch {
       if (!controller.signal.aborted)
         toast.error("No nearby driving route available. Try another listing.");
@@ -480,7 +490,7 @@ export function Arrival({
               ) : (
                 <>
                   <Play />
-                  Resume
+                  {progress === 0 ? "Play" : "Resume"}
                 </>
               )}
             </Button>

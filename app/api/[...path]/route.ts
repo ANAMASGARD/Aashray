@@ -250,7 +250,13 @@ async function handle(
               503,
               "Service unavailable. Check integrations and database migrations.",
             );
-    return Response.json({ error: error.message }, { status: error.status });
+    return Response.json(
+      { error: error.message },
+      {
+        status: error.status,
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   }
 }
 export { handle as GET, handle as POST, handle as PATCH };

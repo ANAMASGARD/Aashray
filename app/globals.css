@@ -72,8 +72,23 @@ textarea,
 select {
   background: white;
 }
+.skip-nav {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  transform: translateY(-160%);
+  background: white;
+  color: #171411;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.skip-nav:focus {
+  transform: none;
+}
 :focus-visible {
-  outline: 3px solid #5cbbaa;
+  outline: 3px solid #075985;
   outline-offset: 3px;
 }
 .wrap {
@@ -634,6 +649,12 @@ footer {
 .workspace .actions input {
   min-width: 135px;
   flex: 1;
+}
+.workspace .page-title {
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.18;
 }
 .workspace h2 {
   font-size: clamp(30px, 3vw, 42px);
