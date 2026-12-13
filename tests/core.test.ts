@@ -214,3 +214,68 @@ it("uses Prisma and Timbre independently", async () => {
   expect(await (await speak("test")).text()).toBe("abc");
   expect(tts.mock.calls[0][1].model).toBe("timbre-v3.0");
 });
+
+it.each([
+  "Children are stuck near school",
+  "बच्चे फँसे हैं",
+  "Bachao, paani badh raha hai",
+  "घर में आग है",
+])("flags a preliminary report for human review: %s", (text) => {
+  expect(preliminary(text)).toBe(true);
+});
+
+it.each(["आगे स्कूल है", "आगरा में स्कूल", "Students are studying"])(
+  "ignores unrelated substrings in %s",
+  (text) => {
+    expect(preliminary(text)).toBe(false);
+  },
+);
+
+it("excludes a currently unavailable facility even when a second listing repeats it", () => {
+  const hospital = {
+    id: "h",
+    kind: "Hospital" as const,
+    name: "Example Hospital",
+    point: [77, 28] as [number, number],
+    verified: true,
+    freshness: "Confirmed unavailable",
+    url: "https://example.org",
+    contact: "",
+    categories: [],
+  };
+  const raw = {
+    geometry: { coordinates: [77, 28] },
+    properties: {
+      name: hospital.name,
+      mapbox_id: "map",
+      poi_category_ids: ["hospital"],
+    },
+  };
+  expect(nearby("hospital", [77, 28], [raw], [hospital])).toEqual([]);
+  expect(
+    nearby(
+      "hospital",
+      [77, 28],
+      [raw],
+      [{ ...hospital, freshness: "Stale" }],
+    )[0].freshness,
+  ).toBe("Stale");
+});
+it("samples routes by distance across repeated points and handles stationary vehicles", () => {
+  const sample = journey([
+    [77, 0],
+    [77, 0],
+    [77.01, 0],
+    [77.01, 0],
+    [77.04, 0],
+  ]);
+  expect(sample(-1).point).toEqual([77, 0]);
+  expect(sample(0.5).point[0]).toBeCloseTo(77.02, 5);
+  expect(sample(1.2).point).toEqual([77.04, 0]);
+  expect(
+    journey([
+      [77, 0],
+      [77, 0],
+    ])(0.4),
+  ).toEqual({ point: [77, 0], heading: 0 });
+});

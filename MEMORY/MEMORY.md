@@ -28,6 +28,13 @@ The app now has public, reporter and administrator experiences. Treat `/demo` an
 - Gemini 3.8 Live became the default voice report path. An authenticated test browser sent synthetic speech in English and Hindi in one conversation. Both turns produced transcriptions and audio playback. The 135-character editable draft contained only the reporter’s input. A robotic speech fixture did not trigger voice detection. Keep the optional Prisma and Timbre turn-based path.
 - The Docker-based test runner, evaluation fixtures and prospective Git size check are documented in [Testing](../docs/TESTING.md). The release targets GitHub `main` and the linked Vercel project `aashray-ai`. Production settings now specify the Gemini Live model, both Flash Lite roles and the satellite map style. Keep the production Clerk webhook secret distinct from the local relay.
 
+## 13 December 2026 · Prompt War release
+
+- Kept voice capture, transcript editing, confirmation and typed review beside the globe. Adjusted framing for report and directory panels and checked the hosted views.
+- Tested a private Telegram photo report and landmark follow-up, plus a separate browser accident drill with synthetic speech. Both completed the four-stage hosted pipeline. In privacy-enabled groups, reply to the bot with media or a pin. Keep drill records separate from live operations.
+- Expanded the public simulation, added browser accessibility and privacy checks, and documented the [submission](../docs/SUBMISSION.md). The isolated run passed 37 unit/database checks and five browser scenarios. Six optional provider tests stayed disabled.
+- Kept Vercel as the only deployed target. Built a non-root container and tested its Postgres Workflow worker locally, including the missing-provider fallback. The [Cloud Run runbook](../docs/CLOUD-RUN.md) is available for a separate environment. Keep recordings outside Git.
+
 ## Maintenance
 
 Read [testing](../docs/TESTING.md), [deployment](../docs/DEPLOYMENT.md) and [security](../docs/SECURITY.md). Recheck dependencies with `npm ci`, `npm ls --all` and `npm audit` before removing overrides. Gnani currently constrains ADK to 2.5 or 2.6. The installed Next.js lint plugins require ESLint 9 for a clean peer tree. Revisit when those ranges move. The shipped directory starts with India's national 112 service. Local facilities require a verified source. No third-party production credentials, private screenshots, real user data or relay URLs belong here.

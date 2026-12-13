@@ -1,5 +1,7 @@
 # Deployment checklist
 
+The live target is Vercel. For the container, separate Postgres worker setup, identity, secrets and billing settings see [Deploy to Google Cloud Run](CLOUD-RUN.md).
+
 1. Use Node.js 24 and npm. Review [environment configuration](ENVIRONMENT.md) and run [all checks](TESTING.md). Use an approved isolated development database for staging. Keep production data out of previews.
 2. Confirm direct and pooled database URLs point to the intended branch. Review all migrations through `0002_trust`, including its evidence triggers. Run `npm run db:migrate` once from a trusted environment. Migration `0001_response` enables PostGIS and pgvector and adds operational tables, indexes and two official sources. Migration `0002_trust` adds seven tables, evidence triggers, provenance and resource freshness fields. Do not use schema push or reset. Check the extensions first on the intended Neon PostgreSQL version.
 3. The repository is linked to the existing Vercel project `aashray-ai`. Configure the relevant deployment environment in [Vercel](https://vercel.com/dashboard). Keep sensitive keys server-only and set the browser keys before building. Supply the private Blob token and a new `CRON_SECRET`. Never upload the local relay token or copy a local OIDC token.

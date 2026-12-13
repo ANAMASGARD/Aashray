@@ -16,6 +16,12 @@ Run remove only to decommission the endpoint or before switching to a different 
 
 In privacy mode send `/report@YourBotUsername details`, then reply to the bot with a pin or send `/location@YourBotUsername landmark`. Check progress with `/status@YourBotUsername`. Set `TELEGRAM_BOT_USERNAME` to match the registered bot. Updates from outside the allowlist are acknowledged and ignored.
 
+### When the bot stays silent
+
+In a group with privacy mode enabled, start with `/help@YourBotUsername`. Use Telegram’s **Reply** on the bot message to attach the photo and its `/report@YourBotUsername` caption together. For GPS, use **Reply** on the acknowledgement before sharing the pin. For text, use `/location@YourBotUsername` followed by the landmark. Sending an unrelated photo or pin to the group can leave the webhook with no update to process. Check the reporting allowlist, bot username and webhook status before changing permissions. Use one fictional report at a time.
+
+### Commands and attachments
+
 - `/start`, `/help` and an empty `/report` explain the flow. Ordinary messages and `/report details` create reports.
 - Attach a photo, Ogg voice message, supported audio, image document or PDF. Each message is an individual report. Captions are preserved. File downloads use Telegram's own file path and a 4 MB ceiling. Audio works best under 30 seconds.
 - Send a location pin or `/location landmark` within 15 minutes. It applies to the latest pending submission by the same sender in that chat. Landmark text alone creates no coordinates.

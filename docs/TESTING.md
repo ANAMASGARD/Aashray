@@ -16,7 +16,7 @@ The default Vitest run skips local-database tests until `TEST_DATABASE_URL` is s
 
 ## One-command checks
 
-After installing dependencies and Chromium on Linux, run `npm run test:isolated`. This creates a disposable loopback container, installs PostGIS, migrates it, runs the unit and database checks and executes the three browser scenarios. `npm run demo:case` runs only the browser portion. `npm run eval` measures deterministic replay. See [methodology](EVALUATION.md). The tool removes only its own container. An explicit `TEST_DATABASE_URL` overrides automatic provisioning. Use a fresh database for each run to avoid historical matches and pending jobs.
+After installing dependencies and Chromium on Linux, run `npm run test:isolated`. This creates a disposable loopback container, installs PostGIS, migrates it, runs the unit and database checks and executes five browser scenarios, including keyboard navigation, automated accessibility checks and private response headers. `npm run demo:case` runs only the browser portion. `npm run eval` measures deterministic replay. See [methodology](EVALUATION.md). The tool removes only its own container. An explicit `TEST_DATABASE_URL` overrides automatic provisioning. Use a fresh database for each run to avoid historical matches and pending jobs.
 
 `npm run size` builds an isolated temporary index, measures prospective checkout bytes and packs the current branch history with that tree. It leaves the user index and refs intact. GitHub’s server-side size reporting may differ because of other refs and server storage.
 

@@ -12,7 +12,7 @@ This report records the pre-release checks for Aashray. The approved additive mi
 
 ## Database and API
 
-[0002_trust](../drizzle/0002_trust.sql) extends reports and resource freshness and adds seven tables and three capture triggers. It was tested against disposable PostgreSQL 17 before application to Neon PostgreSQL 19. The pooled connection confirmed all three migration hashes, 32 application tables, three evidence triggers and zero reports immediately after application. No fixture reports were sent to Neon. Do not rerun SQL by hand.
+[0002_trust](../drizzle/0002_trust.sql) extends reports and resource freshness and adds seven tables and three capture triggers. It was tested against disposable PostgreSQL 17 before application to Neon PostgreSQL 19. The pooled connection confirmed all three migration hashes, 32 application tables, three evidence triggers and zero reports immediately after application. The isolated fixtures use a disposable database. Two later live drills created explicitly fictional reports on the hosted system. Do not rerun SQL by hand.
 
 - `POST /api/voice/live` issues a rate-limited single-use Google credential for the current Clerk user. The long-lived key stays server-side.
 - `GET /api/incidents/[id]/dossier` returns role-scoped case data. POST actions under the same incident include `review`, `association`, `questions`, `reply`, `preview`, `packet`, `share`, `revoke` and `handoff`. Incident and resource edits extend the existing PATCH routes.
@@ -23,9 +23,10 @@ This report records the pre-release checks for Aashray. The approved additive mi
 | Check | Observed result |
 | --- | --- |
 | Lint, TypeScript, production build and npm audit | Passed, zero known npm vulnerabilities |
-| `npm run test:isolated` | 28 Vitest tests and 3 Playwright scenarios passed. Six opt-in provider tests skipped |
+| `npm run test:isolated` | 37 Vitest tests and 5 Playwright scenarios passed. Six opt-in provider tests skipped |
 | `npm run demo:case` with Mapbox enabled | Three browser scenarios passed, including the four submissions, clarification, PDF download, revocation and practice handoff |
-| Separate Telegram webhook scenario | Real Gemini completed four stages with a fictional report. Telegram delivery and identities were simulated |
+| Hosted Telegram drill | The bot acknowledged a bilingual flood report with one photo and accepted a separate landmark update in a private test group. All four stages completed with category Flood |
+| Hosted voice drill | Synthetic English speech entered the live browser session. A confirmed accident report reached all four stages with category Road accident. The flood remained separate |
 | Separate Live browser check | Real Google conversation with synthetic English and Hindi speech in sequence. Both produced transcripts and scheduled audio. Only reporter speech reached the editable draft |
 | `npm run eval` | Ten synthetic submissions, 31 ms median and 108 ms p95 through preview. All 11 matching pairs grouped, zero false merges across 34 unrelated pairs, zero misses on seven urgent fixtures. See [methodology](EVALUATION.md) |
 

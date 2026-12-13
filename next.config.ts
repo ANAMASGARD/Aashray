@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/packet",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
   // Preserve the request origin for Clerk rewrites on IPv4 loopback.

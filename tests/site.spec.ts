@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { Client } from "pg";
+import AxeBuilder from "@axe-core/playwright";
 test("public map, safety information and isolated rescue demo", async ({
   page,
 }) => {
@@ -24,6 +26,11 @@ test("public map, safety information and isolated rescue demo", async ({
     page.getByText("Central junction", { exact: false }),
   ).toBeVisible();
   await page.getByRole("link", { name: /Explore demo/ }).click();
+  await page.getByLabel("Include a forwarded copy of the photo").check();
+  await expect(page.getByText("3 reports · 2 possible sources")).toBeVisible();
+  await page.getByText("Clarification and next steps").click();
+  await page.getByRole("button", { name: "Simulate reporter reply" }).click();
+  await expect(page.getByText(/The east gate is blocked/)).toBeVisible();
   await page.getByText("Verify flood report").click();
   await expect(page.getByText(/Verified by demo reviewer/)).toBeVisible();
   await page.getByText("Play simulation").click();
@@ -137,10 +144,29 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   });
   const runs = async () =>
     await (await admin.request.get("/api/admin/workflows")).json();
-  await expect
-    .poll(async () => (await runs())[0].stage, { timeout: 40000 })
-    .toBe("Complete");
-  const flood = (await runs())[0].incident_id;
+  // Other tests can also have pending work. Match the precise submission
+  // instead of assuming the latest workflow belongs to this reporter.
+  const db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.connect();
+  const photoId = await db
+    .query("select id from reports where chat='-77' and message=$1", [
+      String(id),
+    ])
+    .finally(() => db.end());
+  expect(photoId.rowCount).toBe(1);
+  const complete = async (reportId: string) => {
+    const find = async () =>
+      (await runs()).find(
+        (run: { report_id: string }) => run.report_id === reportId,
+      );
+    await expect
+      .poll(async () => (await find())?.stage, { timeout: 45000 })
+      .toBe("Complete");
+    return (await find()).incident_id;
+  };
+  const latestOwn = async () =>
+    (await (await page.request.get("/api/reports")).json())[0].id;
+  const flood = await complete(photoId.rows[0].id);
   const photo = (
     await (await admin.request.get("/api/incidents/" + flood)).json()
   ).reports[0].files[0].id;
@@ -185,7 +211,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await page.getByText("Set pin").click();
   await page.getByText("Confirm and submit report").click();
   await expect(page).toHaveURL(/reporter\/incidents/);
-  await expect.poll(async () => (await runs())[0].stage).toBe("Complete");
+  expect(await complete(await latestOwn())).toBe(flood);
   await expect
     .poll(
       async () =>
@@ -242,10 +268,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   });
   await page.getByText("Submit report").click();
   await expect(page).toHaveURL(/reporter\/incidents/);
-  await expect
-    .poll(async () => (await runs())[0].stage, { timeout: 30000 })
-    .toBe("Complete");
-  expect((await runs())[0].incident_id).not.toBe(flood);
+  expect(await complete(await latestOwn())).not.toBe(flood);
   await expect(
     admin.getByText(/Road accident near the crossing/).first(),
   ).toBeVisible({ timeout: 35000 });
@@ -287,10 +310,7 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await expect
     .poll(async () => (await book()).requests[0].responses.length)
     .toBe(1);
-  await expect
-    .poll(async () => (await runs())[0].stage, { timeout: 35000 })
-    .toBe("Complete");
-  expect((await runs())[0].incident_id).toBe(flood);
+  expect(await complete(await latestOwn())).toBe(flood);
   await page.getByRole("button", { name: "Share packet", exact: true }).click();
   await page.getByText("Preview redactions", { exact: true }).click();
   await expect(page.locator(".packet-preview")).toContainText("बाढ़");
@@ -330,4 +350,51 @@ test("isolated reporter, Telegram, voice, incident review and live updates", asy
   await page.getByText("Record Handoff initiated").click();
   await expect(page.getByText(/^Handoff initiated ·/)).toBeVisible();
   await ops.close();
+});
+
+test("keyboard access, navigation landmarks and automated WCAG checks", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  for (const path of ["/", "/demo", "/about"]) {
+    if (path !== "/") await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      scan.violations.map(({ id, nodes }) => ({
+        id,
+        targets: nodes.map((n) => n.target),
+      })),
+      path,
+    ).toEqual([]);
+  }
+});
+
+test("keeps the share reader isolated and protects voice and admin data", async ({
+  request,
+}) => {
+  const response = await request.get("/packet");
+  expect(response.headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(response.headers()["x-robots-tag"]).toContain("noindex");
+  for (const token of ["invalid", "s".repeat(250)]) {
+    const result = await request.post("/packet", { data: { token } });
+    expect(result.status()).toBe(404);
+    expect(result.headers()["cache-control"]).toContain("no-store");
+  }
+  const live = await request.post("/api/voice/live", { data: {} });
+  expect(live.status()).toBe(401);
+  expect(live.headers()["cache-control"]).toContain("no-store");
+  expect((await request.get("/api/admin/integrations")).status()).toBe(401);
 });

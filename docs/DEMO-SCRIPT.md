@@ -1,5 +1,9 @@
 # Demonstration
 
+## No-login walkthrough
+
+Open [the simulation](https://aashray-ai.vercel.app/demo). Read the two accounts, include the forwarded copy and compare counts. Expand **Clarification and next steps**, read the answer, verify the fictional case and observe the status change. Play, pause and reset the route. Use the browser’s keyboard focus to repeat the controls. This scripted view calls neither a model nor a responder.
+
 ## Repeatable four-submission case
 
 Use a Linux workstation with Node 24+, Docker, npm and network access to install the test database packages. Close any existing fixture server on 3101. Run from the repository root.

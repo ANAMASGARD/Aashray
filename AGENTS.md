@@ -8,6 +8,8 @@ Aashray is an India-focused emergency reporting and human review application. Ci
 2. Use Node 24+ and npm with the committed lockfile. Check the current worktree. Do not overwrite unrelated edits. Generated dependencies, caches, test output, captured media and environment files stay out of Git.
 3. Run `npm ci` for a clean checkout and `npm run dev` for the app. Never edit generated Workflow handlers. `next.config.ts` preserves the Clerk loopback rewrite and wraps Next with Workflow.
 
+For release checks see [the review guide](docs/SUBMISSION.md). Keep the hosted Vercel workflow separate from the [self-hosted Postgres worker](docs/CLOUD-RUN.md). Test migrations only on an approved target. Run `npm run size` before pushing to the single submission branch.
+
 ## Code boundaries
 
 - `app/` holds the routes. `components/` holds the map, dashboard and report UI. Keep the map first on public and signed-in entry routes. Keep the simulated demo clearly labeled.
